@@ -255,13 +255,25 @@ class DocumentWriter:
         if getattr(self.session, "out_packet_size", HIGH_SPEED_PACKET) < HIGH_SPEED_PACKET:
             raise SlowLinkError(SLOW_LINK)
         txn = self.session.next_txn()
-        body = encode_command(INNER_OPCODE, encode_write_preset(blob, txn))
+        return self.write_envelope(encode_write_preset(blob, txn), txn=txn,
+                                   what=f"op 21: {len(blob)} byte document")
+
+    def write_envelope(self, envelope: bytes, *, txn: int, what: str) -> WriteStats:
+        """Send one large MessagePack request in credit units, with every guard.
+
+        The op 21 document write is one such request; an IR upload (op 9) is
+        another. ``envelope`` is the whole ``{102, 100, 101}`` map, already
+        carrying ``txn``.
+        """
+        if getattr(self.session, "out_packet_size", HIGH_SPEED_PACKET) < HIGH_SPEED_PACKET:
+            raise SlowLinkError(SLOW_LINK)
+        body = encode_command(INNER_OPCODE, envelope)
         units = plan_units(body)
         slow_ms = self.slow_credit_ms()
 
         logger.info(
-            "op 21: %d byte document in a %d byte envelope, %d credit unit(s), %d frame(s)",
-            len(blob),
+            "%s in a %d byte envelope, %d credit unit(s), %d frame(s)",
+            what,
             len(body),
             len(units),
             sum(len(frames) for frames in units),

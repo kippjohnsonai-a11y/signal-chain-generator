@@ -2764,9 +2764,7 @@ async function runNamJob(path, body) {
     if (job.status !== "done") throw new Error(job.error || "That didn't work");
     const r = job.result;
     log.textContent += `\n\nAdded ${r.added.length}` + (r.failed.length ? `, skipped ${r.failed.length}` : "") +
-      ((state.account || {}).guest
-        ? ". Now tap Download the IR files, unzip it on your computer, and drag each .wav onto its slot in HX Edit (the number at the start of each name is its slot)."
-        : `. Now drag the .wav files from ${r.ir_folder} onto their slots in HX Edit (the number at the start of each name is its slot), or tap Download the IR files on another computer.`);
+      ". Now tap Load onto my pedal to put them in their IR slots (or Download the IR files to drag them in with HX Edit).";
     await loadState();
   } catch (err) {
     log.textContent += "\n" + err.message;
@@ -3117,3 +3115,109 @@ $("#update-enabled").addEventListener("change", async (e) => {
 $("#more-update").addEventListener("click", () => checkUpdate());
 setTimeout(() => checkUpdate(), 4000);
 setInterval(() => checkUpdate(), 6 * 3600 * 1000);
+
+// ---------------------------------------------------------------- the pedal's IR slots
+
+function irRanges(slots) {
+  const runs = [];
+  for (const s of slots) {
+    const last = runs[runs.length - 1];
+    if (last && s === last[1] + 1) last[1] = s; else runs.push([s, s]);
+  }
+  return runs.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(", ");
+}
+
+function renderIrs(irs) {
+  const taken = new Set(irs.map((ir) => ir.slot));
+  const empty = [];
+  for (let s = 1; s <= 128; s++) if (!taken.has(s)) empty.push(s);
+  $("#irs-empty").textContent = `${irs.length} of 128 slots hold an IR.` + (empty.length ? ` Empty: ${irRanges(empty)}.` : "");
+  $("#irs-rows").innerHTML = irs.map((ir) => `<li data-slot="${ir.slot}">
+      <span class="ir-slot">${ir.slot}</span>
+      <input class="grow" value="${esc(ir.name)}" maxlength="16" aria-label="Name of IR ${ir.slot}">
+      <button type="button" class="ghost" data-ir-rename>Rename</button>
+      <button type="button" class="ghost" data-ir-clear>Clear</button></li>`).join("");
+}
+
+async function runIrJob(path, body, done = "Done") {
+  const log = $("#irs-log");
+  log.hidden = false;
+  log.textContent = "Working...";
+  const buttons = [...$("#irs-dialog").querySelectorAll("button")];
+  for (const b of buttons) b.disabled = true;
+  try {
+    const { job_id } = await api(path, { method: "POST", body });
+    let job;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1000));
+      job = await api(`/api/jobs/${job_id}`);
+      log.textContent = job.log.join("\n") || "Working...";
+      if (job.status !== "running") break;
+    }
+    if (job.status !== "done") throw new Error(job.error || "That didn't work");
+    const r = job.result;
+    if (r.irs) renderIrs(r.irs);
+    const parts = [];
+    if (r.loaded) parts.push(`loaded ${r.loaded.length}`);
+    if (r.skipped && r.skipped.length) parts.push(`${r.skipped.length} already there`);
+    if (r.backups && r.backups.length) parts.push(`saved ${r.backups.length} old IR${r.backups.length === 1 ? "" : "s"} to the backups folder`);
+    log.textContent += `\n\n${done}${parts.length ? ": " + parts.join(", ") : ""}.`;
+    return r;
+  } catch (err) {
+    log.textContent += "\n" + err.message;
+    toast(err.message, true);
+    return null;
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
+function openIrs() {
+  $("#irs-log").hidden = true;
+  $("#irs-dialog").showModal();
+  runIrJob("/api/irs/list", undefined, "Read the list");
+}
+
+$("#irs-open").addEventListener("click", openIrs);
+$("#irs-read").addEventListener("click", () => runIrJob("/api/irs/list", undefined, "Read the list"));
+const LOAD_NAM_ASK = "Load your converted NAM captures into their IR slots? Slots that already hold the same capture are skipped. Anything else in those slots is saved to the backups folder, then replaced. This takes about 5 seconds per capture.";
+$("#irs-load-nam").addEventListener("click", () => {
+  if (confirm(LOAD_NAM_ASK)) runIrJob("/api/irs/load-nam", undefined, "Finished");
+});
+$("#nam-load-pedal").addEventListener("click", () => {
+  if (!confirm(LOAD_NAM_ASK)) return;
+  $("#nam-dialog").close();
+  $("#irs-log").hidden = true;
+  $("#irs-dialog").showModal();
+  runIrJob("/api/irs/load-nam", undefined, "Finished");
+});
+
+$("#irs-load-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const file = form.elements.file.files[0];
+  if (!file) return;
+  if (file.size > 20_000_000) return toast("That file is too big to be an IR.", true);
+  const slot = Number(form.elements.slot.value);
+  const taken = $(`#irs-rows li[data-slot="${slot}"] input`);
+  if (taken && !confirm(`Slot ${slot} holds "${taken.value}". Load over it? (It's saved to the backups folder first.)`)) return;
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const name = form.elements.name.value.trim() || file.name.replace(/\.wav$/i, "");
+  if (await runIrJob("/api/irs/load", { slot, name, wav: btoa(binary) }, "Finished")) form.reset();
+});
+
+$("#irs-rows").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-slot]");
+  if (!li) return;
+  const slot = Number(li.dataset.slot);
+  const name = li.querySelector("input").value.trim();
+  if (e.target.matches("[data-ir-rename]")) {
+    if (!name) return toast("Give it a name first.", true);
+    runIrJob(`/api/irs/${slot}/rename`, { name }, "Renamed");
+  } else if (e.target.matches("[data-ir-clear]")) {
+    if (!confirm(`Clear IR slot ${slot}? What it holds is saved to the backups folder first. Presets that use this slot will play silence until it's filled again.`)) return;
+    runIrJob(`/api/irs/${slot}/clear`, undefined, "Cleared");
+  }
+});

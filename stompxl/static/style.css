@@ -753,3 +753,7 @@ body.stage-locked .stage button:not(.st-lock) { opacity: .45; }
 .tip-compact .tip-body { flex-basis: 100%; }
 @media (max-width: 1400px) { .version { display: none; } }
 @media (max-width: 767px) { #song-view:not(.desk) [data-tip="song-play"] { order: -2; } }
+
+#irs-rows .ir-slot { min-width: 2.2rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+#irs-rows input { min-width: 0; }
+#irs-log { white-space: pre-wrap; overflow-wrap: anywhere; }
