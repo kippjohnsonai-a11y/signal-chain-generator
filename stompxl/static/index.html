@@ -883,6 +883,20 @@
   </div>
 </dialog>
 
+<!-- Even out levels across a set: estimate from settings, or measure by playing -->
+<dialog id="levels-dialog" class="wide page" aria-labelledby="levels-title">
+  <h2 id="levels-title">Even out levels</h2>
+  <p class="hint" id="levels-intro"></p>
+  <label>Match every song to <select id="levels-ref"></select></label>
+  <div id="levels-meter" class="levels-meter" hidden></div>
+  <ol id="levels-list" class="levels-list"></ol>
+  <p class="hint" id="levels-summary"></p>
+  <div class="row">
+    <button class="primary" type="button" id="levels-apply">Apply</button>
+    <button type="button" class="ghost" id="levels-close">Close</button>
+  </div>
+</dialog>
+
 <!-- Leaving a song in Stage mode with changes -->
 <dialog id="stage-leave">
   <h2>Keep your changes?</h2>
@@ -915,5 +929,6 @@
 <script src="/static/closeup.js"></script>
 <script src="/static/desk.js"></script>
 <script src="/static/stage.js"></script>
+<script src="/static/levels.js"></script>
 </body>
 </html>

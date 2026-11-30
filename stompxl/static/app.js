@@ -185,6 +185,7 @@ function renderSets() {
              <button class="ghost small danger" data-set-delete="${f.id}">Delete set</button>`
           : `<button class="ghost small" data-set-add="${f.id}">+ Add songs</button>
              <button class="ghost small" data-set-edit="${f.id}">${songs.length > 1 ? "Edit order" : "Edit"}</button>
+             ${songs.length > 1 ? `<button class="ghost small" data-set-levels="${f.id}">Even out levels</button>` : ""}
              ${songs.length ? `<button class="ghost small" data-set-push="${f.id}">Send set to pedal</button>
                <button class="primary small" data-set-stage="${f.id}">▶ Stage</button>` : ""}`}
       </div>
@@ -301,6 +302,7 @@ async function setsClick(t) {
   else if (t.dataset.setDone) { editingSet = null; renderSets(); }
   else if (t.dataset.setAdd) await addSongsToSet(Number(t.dataset.setAdd));
   else if (t.dataset.setPush) await pushSet(Number(t.dataset.setPush));
+  else if (t.dataset.setLevels) await openLevels(Number(t.dataset.setLevels));
   else if (t.dataset.setStage) {
     const id = Number(t.dataset.setStage);
     setActiveSet(id);
