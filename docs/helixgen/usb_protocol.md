@@ -114,6 +114,12 @@ device order. See [§3](#3-names-to-ordinals).
 | 71 | **save preset** | commits the edit buffer to a flash slot |
 | 76 | open the current edit buffer for a read | leads the non-destructive read sequence |
 | 78 | begin a structural edit | sent immediately before a move/add |
+| 9 | load an IR into a slot | `{112: slot, 113: sum, 109: name, 114: 1, 115: code, 123, 124, 125, 110: samples}`; answers status 1, done once op 13 shows it. See `irs.py`. |
+| 10 | rename an IR | `{112: slot, 109: name}` |
+| 11 / 12 | read an IR's samples / its descriptor | `{112: slot, 101: 2}` / `{112: slot}`, each followed by op 254 |
+| 13 | list the IR slots | `{101: 2}` → `[{112: slot, 109: name, 104: md5}]` |
+| 15 | empty an IR slot | `{112: slot}`, then op 254 |
+| 112 / 255 / 254 | READY / BEGIN / END | the bootstrap an IR load needs: 254, 0, 1, 112, 13, 255 |
 
 An empty answer `{102: txn, 103: 0, 104: nil}` from `op 4` means **flash holds no
 document for that slot**. That is distinct from a stored preset whose content is

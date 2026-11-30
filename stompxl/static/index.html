@@ -428,6 +428,7 @@
     <p class="hint">For the two NAM rigs, one capture per line: IR slot (where the converted capture sits on the pedal, or - for one only on the computer) | name | what amp it is | "cab" if it includes its cabinet. NAM on pedal needs the NAM A2 Lite firmware, an unofficial third-party mod that is not from Line 6 and is used at your own risk, plus A2 Lite captures; see docs/nam.md. <span id="nam-usb-status"></span></p>
     </details>
     <button type="button" class="ghost" id="nam-library-open">Get captures from TONE3000...</button>
+    <button type="button" class="ghost" id="irs-open">IRs on my pedal...</button>
     </div>
     <div id="diag-settings" class="stack" data-set="diag">
       <label>GitHub token for diagnostics <input name="diagnostics_token" type="password" placeholder="github_pat_... (leave blank to keep current)" autocomplete="off"></label>
@@ -692,7 +693,7 @@
     <div id="nam-pedal-packs" class="stack"></div>
     <p><button type="button" class="primary" id="nam-pedal-save">These are on my pedal</button></p>
     <h3>Not sure?</h3>
-    <p><button type="button" class="ghost" id="nam-pedal-check">Check my pedal</button> <span class="hint">Looks through your presets for NAM blocks and ticks the packs they use. It only reads, and takes a minute or so.</span></p>
+    <p><button type="button" class="ghost" id="nam-pedal-check">Check my pedal</button> <span class="hint">Reads the pedal's IR list and ticks the packs it holds. It only reads, and takes a few seconds.</span></p>
     <p id="nam-pedal-log" class="hint nam-pedal-log" hidden></p>
     <div id="nam-pedal-result" class="hint"></div>
     <p class="hint">Not on your pedal yet? <button type="button" class="ghost small" id="nam-pedal-get">Get captures from TONE3000...</button></p>
@@ -705,7 +706,7 @@
   <button type="button" class="page-back" data-close-dialog>&lsaquo; Back</button>
   <h2>NAM captures from TONE3000</h2>
   <div class="stack">
-    <p class="hint">The app downloads each capture's .nam (for NAM on the computer), converts it for NAM A2 Lite (for the pedal), and lists it in Settings. The one step left for you: drag each .wav from the IR folder onto its slot in HX Edit's Impulses list.</p>
+    <p class="hint">The app downloads each capture's .nam (for NAM on the computer), converts it for NAM A2 Lite (for the pedal), and lists it in Settings. Then tap Load onto my pedal to put them in their IR slots, no HX Edit needed.</p>
     <div id="t3k-own" class="stack">
     <form id="t3k-key-form" class="row">
       <label>TONE3000 publishable key <input name="tone3000_key" placeholder="t3k_pub_... (leave blank to keep current)" autocomplete="off"></label>
@@ -736,8 +737,34 @@
     </form>
     <pre id="nam-log" class="hint" hidden></pre>
     <p class="hint t3k-credit">Captures by their creators on <a href="https://www.tone3000.com" target="_blank" rel="noopener">TONE3000</a>, the free library of NAM captures and IRs. Each capture stays its creator's: keep the files to yourself and check a capture's license on TONE3000 before sharing it.</p>
-    <p><a class="button ghost" id="nam-download" href="/api/nam/download" download>Download the IR files</a>
+    <p><button type="button" class="primary" id="nam-load-pedal">Load onto my pedal</button>
+       <a class="button ghost" id="nam-download" href="/api/nam/download" download>Download the IR files</a>
        <button type="button" class="ghost" id="nam-open-folder">Open the IR folder</button></p>
+  </div>
+  <form method="dialog"><button class="ghost">Close</button></form>
+</dialog>
+
+<!-- The pedal's IR slots, without HX Edit -->
+<dialog id="irs-dialog" class="page">
+  <button type="button" class="page-back" data-close-dialog>&lsaquo; Back</button>
+  <h2>IRs on your pedal</h2>
+  <div class="stack">
+    <p class="hint">Load, rename and clear the pedal's IR slots (HX Edit's Impulses list) right from here. Quit HX Edit first: only one app can use the pedal at a time. Before a slot is loaded over or cleared, what it held is saved to the backups folder.</p>
+    <p><button type="button" class="primary" id="irs-read">Read the IR list</button> <span class="hint">Only reads: nothing on the pedal changes.</span></p>
+    <p><button type="button" class="ghost" id="irs-load-nam">Load my NAM captures onto the pedal</button> <span class="hint">Puts each converted capture from the IR folder into its slot, and skips the ones already there.</span></p>
+    <pre id="irs-log" class="hint" hidden></pre>
+    <p class="hint" id="irs-empty"></p>
+    <ul id="irs-rows" class="list"></ul>
+    <h3>Load an IR file</h3>
+    <form id="irs-load-form" class="stack">
+      <label>An IR file (.wav) <input name="file" type="file" accept=".wav,audio/wav,audio/x-wav" required></label>
+      <div class="row">
+        <label>IR slot <input name="slot" type="number" min="1" max="128" required></label>
+        <label>Name <input name="name" maxlength="16" placeholder="from the file name"></label>
+      </div>
+      <p class="hint">Any cab IR works: the app converts it the way HX Edit does (48 kHz, mono, up to 2048 samples).</p>
+      <button type="submit" class="ghost">Load into this slot</button>
+    </form>
   </div>
   <form method="dialog"><button class="ghost">Close</button></form>
 </dialog>

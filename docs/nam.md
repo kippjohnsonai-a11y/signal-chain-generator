@@ -36,7 +36,9 @@ For each capture, the app:
 - if it has a slot, converts it with the firmware's own converter into `~/Music/StompXL NAM/HX IRs/<slot> <name>.wav`, for NAM A2 Lite on the pedal;
 - lists it in Settings > NAM captures, with its slot, and whether it includes a cab.
 
-**The one step left for you:** HX Edit has no way for another program to import IRs, so open its Impulses list and drag each `.wav` onto the slot its name starts with. HX Edit names an IR after its file and keeps 16 characters, which is why the names are short.
+**Then load them onto the pedal:** tap **Load onto my pedal** (or Settings > NAM captures > **IRs on my pedal...** > **Load my NAM captures onto the pedal**). The app puts each `.wav` into the IR slot its name starts with, over USB, with HX Edit closed. A slot that already holds the same capture is skipped; anything else in a slot is saved to the backups folder before it's replaced, and each load is checked against what the pedal reports it stored. You can still drag the files onto their slots in HX Edit's Impulses list instead. Either way the IR is named after its file, 16 characters at most, which is why the names are short.
+
+See [IRs on your pedal](#irs-on-your-pedal) below for loading your own cab IRs.
 
 Captures belong to the people who made them; TONE3000 hosts them. Each person signs in with their own TONE3000 key, the files are downloaded to their own computer, and this repository lists only each capture's TONE3000 number and a short description, never the files. Don't commit captures or share the converted files; check a capture's license on TONE3000 before passing it on. Use of the TONE3000 API is covered by TONE3000's [API terms](https://www.tone3000.com/api) and [terms of service](https://www.tone3000.com/terms).
 
@@ -44,7 +46,7 @@ The converter is [hx-stomp-nam-lite's](https://github.com/nocaseguy/hx-stomp-nam
 
 ### Already on your pedal? (a new computer)
 
-Each computer keeps its own list of captures, so a new computer, or a fresh install, starts with none even when the pedal already has them. Generating for NAM on the pedal then asks **Which NAMs are on your pedal?** (also in Settings > NAM captures): tick the packs that are on it (starter, full-rig, extended) and the app lists them, with nothing downloaded and nothing on the pedal changed. Not sure? **Check my pedal** reads your presets (read-only) and ticks the packs whose slots they use; a slot that isn't in a pack is named so you can add it by hand. The pedal can't yet be asked for its IR list itself, so this goes by what your presets use. Moving your library with More > Back up or move your library carries the list too.
+Each computer keeps its own list of captures, so a new computer, or a fresh install, starts with none even when the pedal already has them. Generating for NAM on the pedal then asks **Which NAMs are on your pedal?** (also in Settings > NAM captures): tick the packs that are on it (starter, full-rig, extended) and the app lists them, with nothing downloaded and nothing on the pedal changed. Not sure? **Check my pedal** reads the pedal's IR list (read-only, a few seconds) and ticks each pack whose captures are in their slots under the names the app gives them. Moving your library with More > Back up or move your library carries the list too.
 
 The command line does the same: `stompxl nam starter`, `stompxl nam full-rig`, `stompxl nam find fender twin`, and `stompxl nam add LINK --slot 30 --name "Twin Edge" --model "edge"`. Sign in from the app first.
 
@@ -161,7 +163,7 @@ They were picked on 2026-11-28 by downloads, favorites and comments on TONE3000,
 ## NAM on the pedal
 
 1. Install the NAM A2 Lite firmware from [nocaseguy/hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite). You can try it from RAM first, which doesn't install anything. It's unofficial, third-party firmware: not from or supported by Line 6, it may void your warranty, and you install it at your own risk. Read its Install and Recovery sections first. This app never ships or installs firmware; it only writes presets for it.
-2. Get captures as above, or convert a `.nam` A2 Lite capture yourself on the firmware's setup page. Import each `.wav` into its User IR slot in HX Edit.
+2. Get captures as above, or convert a `.nam` A2 Lite capture yourself on the firmware's setup page. Load each `.wav` into its User IR slot from **IRs on my pedal...** (or with HX Edit).
 3. The app writes NAM as a **Xenomorph Fuzz** block, which is the identity the firmware gives it. Its Min Freq knob is the IR slot, and the tone stack starts flat. On stock firmware this block plays a real Xenomorph Fuzz, so only send NAM presets to a pedal running the NAM firmware.
 
 ## NAM on the computer
@@ -193,3 +195,16 @@ The NAM plugin can't change captures from MIDI by itself, so let a host do it:
 - **Reaper**: use [ReaLearn](https://www.helgoboss.org/projects/realearn/) or SWS snapshots to load a NAM preset on each program change.
 
 The version page names the capture for each preset, so the mapping is the slot you put it in and the capture listed there.
+
+
+## IRs on your pedal
+
+Settings > NAM captures > **IRs on my pedal...** manages the pedal's 128 IR slots, the list HX Edit calls Impulses, without HX Edit. Quit HX Edit first: only one program can use the pedal at a time.
+
+- **Read the IR list** shows which slots hold an IR and which are empty. It only reads.
+- **Load an IR file** into a slot: any cab IR `.wav` works. The app converts it the way HX Edit does (first channel, 48 kHz, up to 2048 samples, with a short fade if it had to be cut). A converted NAM capture goes through byte for byte, because it holds the model, not audio.
+- **Rename** and **Clear** a slot. A preset that uses a cleared slot plays silence there until it's filled again.
+
+Before a slot is loaded over or cleared, what it held is saved to the backups folder as a `.wav` (`ir-slot-<slot>-<name>-<time>.wav`), so it can be loaded back.
+
+The commands are the ones HX Edit uses. They were decoded by [tonepush](https://github.com/crmne/tonepush) (MIT), whose `PROTOCOL.md` records them as tested on an HX Stomp; [docs/helixgen/usb_protocol.md](helixgen/usb_protocol.md) lists them. A load is written to the pedal's flash after the pedal says it accepted it, so the app waits until the pedal's own list shows the new IR, and checks the checksum the list reports, before it starts the next one.

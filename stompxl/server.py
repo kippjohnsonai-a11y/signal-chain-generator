@@ -62,6 +62,7 @@ from . import (
 )
 from .access import TailnetLoginGate
 from .db import Library
+from .helixgen.device import irs
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -406,6 +407,17 @@ class DiagnosticsIn(BaseModel):
 
 class NamHaveIn(BaseModel):
     packs: list[str]
+
+
+class IrLoadIn(BaseModel):
+    slot: int
+    name: str = ""
+    #: The .wav file, base64-encoded.
+    wav: str
+
+
+class IrRenameIn(BaseModel):
+    name: str
 
 
 class NamAddIn(BaseModel):
@@ -1284,11 +1296,103 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
 
     @app.post("/api/nam/check-pedal")
     def nam_check_pedal() -> dict[str, Any]:
-        """Read the pedal's presets (read-only) and report the NAM captures they use."""
+        """Read the pedal's IR list (read-only) and report which NAM packs it holds."""
 
         def work(report: Any) -> dict[str, Any]:
-            report("Reading your presets from the pedal (nothing on it changes)...")
-            return namlib.nam_on_pedal(pedal.read_all(report))
+            report("Reading the pedal's IR list (nothing on it changes)...")
+            return namlib.nam_on_pedal_irs(pedal.ir_list())
+
+        return {"job_id": jobs.start(work)}
+
+    # -- the pedal's IR slots (instead of HX Edit's Impulses list) --------------
+
+    def _ir_slot(slot: int) -> int:
+        if not 1 <= slot <= irs.SLOTS:
+            raise HTTPException(400, f"IR slots run 1 to {irs.SLOTS}")
+        return slot
+
+    @app.post("/api/irs/list")
+    def irs_list() -> dict[str, Any]:
+        """Read which IR slots are filled (read-only)."""
+
+        def work(report: Any) -> dict[str, Any]:
+            report("Reading the pedal's IR list (nothing on it changes)...")
+            return {"irs": pedal.ir_list()}
+
+        return {"job_id": jobs.start(work)}
+
+    @app.post("/api/irs/load")
+    def irs_load(body: IrLoadIn) -> dict[str, Any]:
+        """Load one .wav into a slot, saving what the slot held first."""
+        import base64
+        import binascii
+
+        slot = _ir_slot(body.slot)
+        try:
+            data = base64.b64decode(body.wav, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(400, "That file didn't arrive whole. Try again.") from exc
+        if len(data) > 20_000_000:
+            raise HTTPException(400, "That .wav is too big to be an IR")
+        try:
+            samples, note = irs.wav_samples(data)
+        except irs.IrError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        name = irs.clean_name(body.name or "IR")
+
+        def work(report: Any) -> dict[str, Any]:
+            if note:
+                report(f"Converted the file: {note}.")
+            return pedal.ir_load([(slot, name, samples)], report)
+
+        return {"job_id": jobs.start(work)}
+
+    @app.post("/api/irs/load-nam")
+    def irs_load_nam() -> dict[str, Any]:
+        """Load every converted NAM capture in the IR folder into its slot."""
+        items: list[tuple[int, str, bytes]] = []
+        problems: list[str] = []
+        for path in sorted(namlib.ir_dir().glob("*.wav")):
+            head = path.stem.split(" ", 1)[0]
+            if not head.isdigit() or not 1 <= int(head) <= irs.SLOTS:
+                continue
+            try:
+                samples, _note = irs.wav_samples(path.read_bytes())
+            except (OSError, irs.IrError) as exc:
+                problems.append(f"{path.name}: {exc}")
+                continue
+            items.append((int(head), path.stem, samples))
+        if not items:
+            raise HTTPException(409, "There are no converted NAM captures in the IR folder yet. "
+                                     "Install a pack first.")
+        items.sort()
+
+        def work(report: Any) -> dict[str, Any]:
+            for problem in problems:
+                report(f"Skipped {problem}")
+            report(f"{len(items)} converted capture(s) to check against the pedal.")
+            return pedal.ir_load(items, report)
+
+        return {"job_id": jobs.start(work)}
+
+    @app.post("/api/irs/{slot}/clear")
+    def irs_clear(slot: int) -> dict[str, Any]:
+        slot = _ir_slot(slot)
+
+        def work(report: Any) -> dict[str, Any]:
+            report(f"Saving IR slot {slot} to the backups folder, then clearing it...")
+            return pedal.ir_clear(slot)
+
+        return {"job_id": jobs.start(work)}
+
+    @app.post("/api/irs/{slot}/rename")
+    def irs_rename(slot: int, body: IrRenameIn) -> dict[str, Any]:
+        slot = _ir_slot(slot)
+        name = irs.clean_name(body.name)
+
+        def work(report: Any) -> dict[str, Any]:
+            report(f"Renaming IR slot {slot} to {name}...")
+            return pedal.ir_rename(slot, name)
 
         return {"job_id": jobs.start(work)}
 

@@ -217,6 +217,31 @@ def mark_on_pedal(names: list[str]) -> list[dict[str, Any]]:
     return xl.parse_captures(current)
 
 
+def nam_on_pedal_irs(irs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Which packs the pedal's IR slots hold, from its own IR list (:func:`stompxl.pedal.ir_list`).
+
+    A pack slot counts when it holds an IR named as the app names that capture's
+    file ("101 Tweed Deluxe"), which is also what HX Edit names it on import. A
+    pack is found once any of its slots does.
+    """
+    held = {ir["slot"]: ir["name"] for ir in irs}
+    captures = xl.parse_captures(config.get_setting("nam_captures"))
+    slots, found, counts = [], [], {}
+    for pack_name in PACKS:
+        entries = pack(pack_name)
+        matched = [e for e in entries
+                   if held.get(e["slot"], "").lower() == wav_name(e["slot"], e["name"])[:-4].lower()]
+        if matched:
+            found.append(pack_name)
+            counts[pack_name] = {"found": len(matched), "of": len(entries)}
+        for e in matched:
+            listed = next((c for c in captures if c["slot"] == e["slot"]), None)
+            slots.append({"slot": e["slot"], "pack": pack_name, "capture": e["name"],
+                          "listed": listed is not None})
+    slots.sort(key=lambda s: s["slot"])
+    return {"irs_read": len(irs), "slots": slots, "packs": found, "counts": counts}
+
+
 def nam_on_pedal(presets: dict[int, tuple[str, dict[str, Any]]]) -> dict[str, Any]:
     """Which IR slots the pedal's presets play NAM captures from, and which packs they match.
 

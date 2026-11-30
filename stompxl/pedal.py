@@ -577,3 +577,115 @@ def _parse_listing(raw: bytes) -> dict[int, str]:
             if isinstance(value, str) and value.split("\x00", 1)[0].strip():
                 names[slot] = value.split("\x00", 1)[0].strip()
     return names
+
+
+# -- the pedal's IR slots (what HX Edit's Impulses list shows) -------------------
+
+
+def _ir_store() -> Any:
+    from stompxl.helixgen.device.irs import IrStore
+    from stompxl.helixgen.device.usb import Session
+
+    return IrStore(Session.open)
+
+
+def _ir_dict(ir: Any) -> dict[str, Any]:
+    return {"slot": ir.slot + 1, "name": ir.name, "md5": ir.md5}
+
+
+def _ir_failure(what: str, exc: BaseException) -> PedalError:
+    _log_trace(what, exc)
+    hint = f". {NOT_ANSWERING}" if _timed_out(exc) else ""
+    return PedalError(f"{what} didn't work: {exc}{hint}")
+
+
+def ir_list() -> list[dict[str, Any]]:
+    """The pedal's filled IR slots, numbered from 1 as HX Edit shows them. Read-only."""
+    with _exclusive():
+        for attempt in range(2):
+            try:
+                with _ir_store() as store:
+                    return [_ir_dict(ir) for ir in store.list()]
+            except Exception as exc:
+                if attempt or not _timed_out(exc):
+                    raise _ir_failure("Reading the pedal's IR list", exc) from exc
+                logger.warning("IR list timed out (%s); retrying in a fresh session", exc)
+                time.sleep(0.3)
+    raise AssertionError("unreachable")
+
+
+def _archive_ir(store: Any, slot: int, why: str) -> str:
+    """Save what a slot holds before it changes; returns the file name ("" if empty)."""
+    from stompxl.helixgen.device.irs import write_wav
+
+    held = store.read(slot - 1)
+    if held is None:
+        return ""
+    name, samples = held
+    safe = "".join(ch if ch.isalnum() or ch in " -_" else "_" for ch in name).strip() or "IR"
+    path = config.backups_dir() / f"ir-slot-{slot:03d}-{safe}-{time.strftime('%Y%m%d-%H%M%S')}.wav"
+    path.write_bytes(write_wav(samples))
+    logger.info("Saved IR slot %d (%s) to %s before %s", slot, name, path, why)
+    return path.name
+
+
+def ir_load(items: list[tuple[int, str, bytes]],
+            report: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+    """Load ``(slot, name, samples)`` IRs onto the pedal, in one connection.
+
+    A slot that already holds the same samples under the same name is skipped.
+    Anything else in a slot is saved to the backups folder first.
+    """
+    from stompxl.helixgen.device.irs import clean_name, stored_md5
+
+    loaded: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    backups: list[str] = []
+    with _exclusive():
+        try:
+            with _ir_store() as store:
+                held = {ir.slot + 1: ir for ir in store.list()}
+                for done, (slot, name, samples) in enumerate(items, 1):
+                    name = clean_name(name)
+                    there = held.get(slot)
+                    if there and there.name == name and there.md5 == stored_md5(samples):
+                        skipped.append({"slot": slot, "name": name})
+                        report(f"Slot {slot} already holds {name}")
+                        continue
+                    if there:
+                        report(f"Saving what slot {slot} holds ({there.name}) to the backups folder...")
+                        saved = _archive_ir(store, slot, "loading over it")
+                        if saved:
+                            backups.append(saved)
+                    report(f"Loading {done} of {len(items)}: {name} into slot {slot}...")
+                    stored = store.load(slot - 1, name, samples)
+                    loaded.append(_ir_dict(stored))
+                    held[slot] = stored
+                irs = [_ir_dict(ir) for ir in store.list()]
+        except Exception as exc:
+            raise _ir_failure("Loading IRs onto the pedal", exc) from exc
+    return {"loaded": loaded, "skipped": skipped, "backups": backups, "irs": irs}
+
+
+def ir_clear(slot: int) -> dict[str, Any]:
+    """Empty one IR slot, saving what it held to the backups folder first."""
+    with _exclusive():
+        try:
+            with _ir_store() as store:
+                saved = _archive_ir(store, slot, "clearing it")
+                store.clear(slot - 1)
+                irs = [_ir_dict(ir) for ir in store.list()]
+        except Exception as exc:
+            raise _ir_failure(f"Clearing IR slot {slot}", exc) from exc
+    return {"backups": [saved] if saved else [], "irs": irs}
+
+
+def ir_rename(slot: int, name: str) -> dict[str, Any]:
+    with _exclusive():
+        try:
+            with _ir_store() as store:
+                store.rename(slot - 1, name)
+                irs = [_ir_dict(ir) for ir in store.list()]
+        except Exception as exc:
+            raise _ir_failure(f"Renaming IR slot {slot}", exc) from exc
+    return {"irs": irs}
