@@ -51,6 +51,8 @@ from . import (
     levels,
     library_io,
     live,
+    mcp_remote,
+    mcp_server,
     namlib,
     pedal,
     quick_picks,
@@ -404,6 +406,11 @@ class LanIn(BaseModel):
     enabled: bool
 
 
+class McpRemoteIn(BaseModel):
+    enabled: bool
+    url: str = ""
+
+
 class WriteTestIn(BaseModel):
     slot: int | None = None
 
@@ -510,7 +517,14 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
     def make_caller() -> Any:
         users.charge_claude_job()
         return build_caller()
-    app = FastAPI(title=APP_FULL_NAME)
+    # AI assistants (MCP) on this computer: read-only tools over the same library.
+    mcp = mcp_server.build(lib)
+    mcp_endpoint, mcp_lifespan = mcp_server.prepare(mcp)
+    app = FastAPI(title=APP_FULL_NAME, lifespan=mcp_lifespan)
+    app.add_route(mcp_server.PATH, mcp_endpoint, methods=["GET", "POST", "DELETE"],
+                  include_in_schema=False)
+    # The public MCP port (see mcp_remote.py) builds its own server over the same library.
+    app.state.mcp_factory = lambda **options: mcp_server.build(lib, **options)
     diagnostics.install_log_ring()
 
     @app.exception_handler(HTTPException)
@@ -690,6 +704,52 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
                 for c in values["nam_captures"] if isinstance(c, dict)])
         config.write_settings(values)
         return {"ok": True}
+
+    # -- AI assistants (see mcp_server.py and mcp_remote.py) ---------------------
+
+    def _mcp_status() -> dict[str, Any]:
+        owner = not users.is_guest()
+        out: dict[str, Any] = {
+            "owner": owner,
+            "remote": {"enabled": mcp_remote.enabled(), "url": mcp_remote.public_url(),
+                       "connector_url": mcp_remote.connector_url(),
+                       "listening": mcp_remote.listening(), "port": mcp_remote.port()},
+            "assistants": mcp_remote.assistants(None if owner else users.current()),
+        }
+        return out
+
+    @app.get("/api/mcp")
+    def mcp_status() -> dict[str, Any]:
+        return _mcp_status()
+
+    @app.put("/api/mcp/remote")
+    def mcp_remote_switch(body: McpRemoteIn) -> dict[str, Any]:
+        if users.is_guest():
+            raise HTTPException(403, "Only the app's owner can change this.")
+        url = mcp_remote.normalize_url(body.url) if body.url.strip() else mcp_remote.public_url()
+        if body.enabled and not url:
+            raise HTTPException(400, "Enter the public address first: an https:// address from "
+                                     "Tailscale Funnel or a Cloudflare Tunnel.")
+        config.write_settings({mcp_remote.SETTING: {**mcp_remote.settings(), "url": url or None,
+                                                    "enabled": body.enabled or None}})
+        mcp_remote.start(app.state.mcp_factory)
+        for _ in range(20):  # give it a moment to bind, so the page can say if it didn't
+            if not body.enabled or mcp_remote.listening():
+                break
+            time.sleep(0.1)
+        return _mcp_status()
+
+    @app.post("/api/mcp/code")
+    def mcp_code() -> dict[str, Any]:
+        if not mcp_remote.running_url():
+            raise HTTPException(400, "Turn on AI assistants from anywhere first.")
+        return {"code": mcp_remote.new_code(), "expires_in": mcp_remote.CODE_SECONDS,
+                "connector_url": mcp_remote.connector_url()}
+
+    @app.delete("/api/mcp/assistants/{grant}")
+    def mcp_disconnect(grant: str) -> dict[str, Any]:
+        mcp_remote.disconnect(grant, None if not users.is_guest() else users.current())
+        return _mcp_status()
 
     # -- phones on this Wi-Fi (see lan.py) ---------------------------------------
 

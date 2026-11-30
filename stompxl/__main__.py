@@ -37,6 +37,11 @@ def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "nam":
         nam(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "mcp":
+        from . import mcp_server
+
+        mcp_server.bridge(sys.argv[2:])
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "audit-models":
         from . import audit
 
@@ -90,6 +95,12 @@ def main() -> None:
     app = create_app()
     launch.write_pid()
     atexit.register(launch.clear_pid)
+    from . import mcp_remote
+
+    mcp_remote.start(app.state.mcp_factory)
+    if mcp_remote.enabled():
+        print(f"AI assistants from anywhere: {mcp_remote.connector_url()} "
+              f"(tunnel it to 127.0.0.1:{mcp_remote.port()})")
     if lan.enabled():
         lan.start(app)
         print(f"Phones on this Wi-Fi: paired phones can use port {lan.port()}")
