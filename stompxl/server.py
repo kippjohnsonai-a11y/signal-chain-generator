@@ -48,6 +48,7 @@ from . import (
     explain,
     importer,
     lan,
+    levels,
     library_io,
     live,
     namlib,
@@ -279,6 +280,18 @@ class SongSetsIn(BaseModel):
 
 class SetPushIn(BaseModel):
     start_slot: int
+
+
+class LevelPlanIn(BaseModel):
+    #: A song to match; none means the middle of the set.
+    reference: int | None = None
+    #: Measured loudness (LUFS) by song id, from the browser's meter.
+    measured: dict[int, float] = {}
+
+
+class LevelApplyIn(BaseModel):
+    #: [{version_id, change_db}]: how much to move each version's Output level.
+    changes: list[dict[str, float]]
 
 
 class StarIn(BaseModel):
@@ -1438,6 +1451,66 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
             return {"sent": len(plan)}
 
         return {"job_id": jobs.start(work)}
+
+    @app.post("/api/sets/{folder_id}/levels")
+    def set_levels(folder_id: int, body: LevelPlanIn) -> dict[str, Any]:
+        """How loud each song in the set is (estimated from its settings, or as
+        measured), and what to change on its Output block to even them out."""
+        _need_set(folder_id)
+        songs = {s["id"]: s for s in lib.songs()}
+        rows = []
+        for song_id in lib.set_songs().get(folder_id, []):
+            song = songs.get(song_id)
+            record = lib.version(song["open_version_id"]) if song and song["open_version_id"] else None
+            if record is None:
+                continue
+            try:
+                estimate = levels.estimate(record["chain"], record["preset"])
+            except Exception as exc:  # noqa: BLE001 - one odd preset mustn't hide the set
+                logger.warning("level estimate for version %s failed: %s", record["id"], exc)
+                continue
+            rows.append({"song_id": song_id, "title": song["title"], "version_id": record["id"],
+                         "version_label": record.get("label") or "",
+                         "slot": record.get("pushed_slot"), "estimate": estimate,
+                         "nam_usb": (record["chain"].get("nam") or {}).get("mode") == "usb"})
+        return levels.plan(rows, reference=body.reference, measured=body.measured)
+
+    @app.post("/api/sets/{folder_id}/levels/apply")
+    def apply_levels(folder_id: int, body: LevelApplyIn) -> dict[str, Any]:
+        """Save each change as a new version (Output level only) that the song
+        then opens on, so "Send set to pedal" sends the levelled set."""
+        _need_set(folder_id)
+        in_set = set(lib.set_songs().get(folder_id, []))
+        stamp = time.localtime()
+        label = f"Levelled {time.strftime('%b', stamp)} {stamp.tm_mday}"
+        made = []
+        for change in body.changes:
+            parent = _need(lib.version(int(change.get("version_id", 0))), "version")
+            if parent["song_id"] not in in_set:
+                raise HTTPException(400, "That version isn't in this set")
+            delta = float(change.get("change_db", 0.0))
+            if abs(delta) < 0.25:
+                continue
+            now = float({**xl.IO_DEFAULTS["output"], **(parent["chain"].get("output") or {})}["gain"])
+            preset_gain = ((parent["preset"].get("data", {}).get("tone", {}).get("dsp0", {})
+                            .get("outputA") or {}).get("gain"))
+            if isinstance(preset_gain, (int, float)):
+                now = float(preset_gain)
+            lo, hi = levels.OUTPUT_RANGE
+            to = max(lo, min(hi, round((now + delta) * 2) / 2))
+            chain, changes, preset, warnings = _edited(
+                parent, [{"io": "output", "parameter": "gain", "value": to}])
+            new_id = lib.add_version(
+                song_id=parent["song_id"], parent_id=parent["id"], kind="manual", label=label,
+                guitar_id=parent["guitar_id"], rig_id=parent["rig_id"], options=parent["options"],
+                brief=parent["brief"], chain=chain, preset=preset,
+                notes=f"Levelled with the set ({to - now:+.1f} dB):\n"
+                      + "\n".join(f"- {c}" for c in changes),
+                warnings=warnings,
+            )
+            lib.set_favorite(parent["song_id"], new_id)
+            made.append({"song_id": parent["song_id"], "version_id": new_id, "from": now, "to": to})
+        return {"versions": made, "label": label}
 
     @app.put("/api/songs/{song_id}/star")
     def star_song(song_id: int, body: StarIn) -> dict[str, Any]:

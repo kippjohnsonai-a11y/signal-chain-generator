@@ -753,3 +753,24 @@ body.stage-locked .stage button:not(.st-lock) { opacity: .45; }
 .tip-compact .tip-body { flex-basis: 100%; }
 @media (max-width: 1400px) { .version { display: none; } }
 @media (max-width: 767px) { #song-view:not(.desk) [data-tip="song-play"] { order: -2; } }
+
+/* Even out levels */
+.levels-list { list-style: none; padding: 0; margin: .6rem 0; }
+.levels-list > li { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .7rem; margin-bottom: .5rem; background: var(--panel-2); }
+.levels-list .lv-head { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.levels-list .lv-title { flex: 1 1 10rem; font-weight: 600; }
+.levels-list .lv-title .sub { display: block; font-weight: 400; font-size: .8rem; color: var(--muted); }
+.lv-level { font-variant-numeric: tabular-nums; font-size: .85rem; padding: .1rem .5rem; border-radius: 999px; border: 1px solid var(--line); }
+.lv-level.hot { color: var(--danger); border-color: var(--danger); }
+.lv-level.soft { color: var(--accent); border-color: var(--accent); }
+.lv-level.ok { color: var(--on); border-color: var(--on); }
+.lv-change { font-size: .85rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.lv-change.none { color: var(--muted); }
+.levels-list ul.lv-notes { margin: .4rem 0 0; padding-left: 1.1rem; font-size: .85rem; color: var(--muted); }
+.levels-list details { margin-top: .35rem; font-size: .8rem; color: var(--muted); }
+.levels-list details table { border-collapse: collapse; margin-top: .25rem; }
+.levels-list details td { padding: .05rem .6rem .05rem 0; font-variant-numeric: tabular-nums; }
+.levels-meter { border: 1px solid var(--accent); border-radius: var(--radius); padding: .7rem; margin: .4rem 0 .6rem; }
+.levels-meter .bar { height: 12px; background: var(--panel); border-radius: 6px; overflow: hidden; margin: .5rem 0; }
+.levels-meter .bar i { display: block; height: 100%; width: 0; background: var(--on); transition: width .08s linear; }
+.levels-meter .big { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
