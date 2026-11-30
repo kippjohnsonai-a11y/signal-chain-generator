@@ -517,14 +517,16 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
     def make_caller() -> Any:
         users.charge_claude_job()
         return build_caller()
-    # AI assistants (MCP) on this computer: read-only tools over the same library.
-    mcp = mcp_server.build(lib)
+    # AI assistants (MCP): tools over the same library. ``actions`` is filled in at
+    # the end, with the same handlers the web page calls.
+    actions: dict[str, Any] = {}
+    mcp = mcp_server.build(lib, actions)
     mcp_endpoint, mcp_lifespan = mcp_server.prepare(mcp)
     app = FastAPI(title=APP_FULL_NAME, lifespan=mcp_lifespan)
     app.add_route(mcp_server.PATH, mcp_endpoint, methods=["GET", "POST", "DELETE"],
                   include_in_schema=False)
     # The public MCP port (see mcp_remote.py) builds its own server over the same library.
-    app.state.mcp_factory = lambda **options: mcp_server.build(lib, **options)
+    app.state.mcp_factory = lambda **options: mcp_server.build(lib, actions, **options)
     diagnostics.install_log_ring()
 
     @app.exception_handler(HTTPException)
@@ -1987,6 +1989,63 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
                       "/static/style.css"):
             html = html.replace(f'"{asset}"', f'"{asset}?v={stamp}"')
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+    # -- what AI assistants may do (see mcp_server.py) -------------------------
+
+    def _needs_ai(what: str) -> None:
+        if not ai.has_key():
+            raise HTTPException(400, f"{what} needs an AI key, and none is set in the app "
+                                     "(More > AI). Build by hand instead: new_blank_song, "
+                                     "then edit_version.")
+
+    def _ai_generate(**kw: Any) -> dict[str, Any]:
+        _needs_ai("Making a chain")
+        return generate(GenerateIn(**kw))
+
+    def _ai_refine(version_id: int, feedback: str) -> dict[str, Any]:
+        _needs_ai("Changing a chain from a description")
+        return refine(version_id, RefineIn(feedback=feedback))
+
+    def _ai_edit(version_id: int, edits: list[dict[str, Any]], label: str,
+                 dry_run: bool) -> dict[str, Any]:
+        if dry_run:
+            parent = _record(version_id)
+            _, changes, _, _ = _edited(parent, edits)
+            return {"changes": changes, "saved": False}
+        return hand_edit(version_id, EditIn(edits=edits, label=label or "AI assistant edit"))
+
+    def _ai_favorite(song_id: int, version_id: int) -> dict[str, Any]:
+        record = _need(lib.version(version_id), "version")
+        if record["song_id"] != song_id:
+            raise HTTPException(400, f"Version {version_id} belongs to another song")
+        return favorite(song_id, version_id)
+
+    def _ai_set_songs(set_id: int, song_ids: list[int]) -> dict[str, Any]:
+        known = {s["id"] for s in lib.songs()}
+        if missing := [i for i in song_ids if i not in known]:
+            raise HTTPException(400, f"No song with id {', '.join(map(str, missing))}")
+        return set_songs(set_id, SongOrderIn(song_ids=song_ids))
+
+    def _ai_rename_set(set_id: int, name: str) -> dict[str, Any]:
+        _need_set(set_id)
+        return rename_folder(set_id, FolderIn(name=name))
+
+    actions.update(
+        job=job,
+        models=models,
+        generate=_ai_generate,
+        refine=_ai_refine,
+        explain=lambda version_id, block: explain_block(version_id, ExplainIn(block=block)),
+        blank=lambda **kw: blank_song(BlankIn(**kw)),
+        edit=_ai_edit,
+        favorite=_ai_favorite,
+        create_set=lambda name: add_folder(FolderIn(name=name)),
+        rename_set=_ai_rename_set,
+        set_songs=_ai_set_songs,
+        star=lambda song_id, starred: star_song(song_id, StarIn(starred=starred)),
+        levels=lambda set_id: set_levels(set_id, LevelPlanIn()),
+        apply_levels=lambda set_id, changes: apply_levels(set_id, LevelApplyIn(changes=changes)),
+    )
 
     return app
 

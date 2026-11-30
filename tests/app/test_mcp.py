@@ -51,15 +51,34 @@ def _song_in_a_set(client):
     return ids, friday
 
 
-def test_initialize_and_lists_read_only_tools(local):
+READ_TOOLS = ["estimate_set_levels", "get_job", "get_library", "get_song", "list_models",
+              "list_sets", "pedal_status"]
+WRITE_TOOLS = ["apply_set_levels", "create_set", "edit_version", "explain_block",
+               "generate_chain", "new_blank_song", "refine_version", "rename_set",
+               "set_open_version", "set_set_songs", "star_song"]
+
+
+def test_initialize_and_lists_tools(local):
     init = _rpc(local, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                       "clientInfo": {"name": "test", "version": "1"}})
     assert init.status_code == 200
-    assert "change nothing" in init.json()["result"]["instructions"]
-    tools = _rpc(local, "tools/list").json()["result"]["tools"]
-    assert sorted(t["name"] for t in tools) == ["get_library", "get_song", "list_sets",
-                                                 "pedal_status"]
-    assert all(t["annotations"]["readOnlyHint"] for t in tools)
+    assert "Nothing here deletes anything" in init.json()["result"]["instructions"]
+    tools = {t["name"]: t for t in _rpc(local, "tools/list").json()["result"]["tools"]}
+    assert sorted(tools) == sorted(READ_TOOLS + WRITE_TOOLS)
+    assert all(tools[n]["annotations"]["readOnlyHint"] for n in READ_TOOLS)
+    # Nothing an assistant can do deletes or touches the outside world.
+    assert not any(t["annotations"]["destructiveHint"] for t in tools.values())
+    assert not any(t["annotations"]["openWorldHint"] for t in tools.values())
+    prompts = _rpc(local, "prompts/list").json()["result"]["prompts"]
+    assert [p["name"] for p in prompts] == ["gig_set"]
+
+
+def test_without_actions_the_server_is_read_only(tmp_path):
+    import asyncio
+
+    server = mcp_server.build(Library(tmp_path / "lib.sqlite3"))
+    names = {t.name for t in asyncio.run(server.list_tools())}
+    assert names == {"get_library", "get_song", "list_sets", "pedal_status"}
 
 
 def test_library_song_and_sets(local):
@@ -126,7 +145,7 @@ def test_bridge_relays_lines_and_explains_a_stopped_hub(local):
                           "http://127.0.0.1:8765/mcp")
     answers = [json.loads(line) for line in out.getvalue().splitlines()]
     assert [a["id"] for a in answers] == [7, 8]
-    assert len(answers[1]["result"]["tools"]) == 4
+    assert len(answers[1]["result"]["tools"]) == len(READ_TOOLS + WRITE_TOOLS)
 
     def down(body, headers):
         raise ConnectionError("connection refused")
