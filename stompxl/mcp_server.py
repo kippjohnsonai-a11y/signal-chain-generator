@@ -47,8 +47,12 @@ INSTRUCTIONS = (
 _LOCAL_ORIGINS = ("http://127.0.0.1", "http://localhost", "http://[::1]")
 
 
-def build(lib: Any) -> Any:
-    """The MCP server with its tools, reading ``lib`` (the app's per-person library)."""
+def build(lib: Any, **server_options: Any) -> Any:
+    """The MCP server with its tools, reading ``lib`` (the app's per-person library).
+
+    ``server_options`` go to the SDK's server: the public port (see
+    :mod:`stompxl.mcp_remote`) passes its sign-in settings here.
+    """
     import logging
 
     from mcp.server.mcpserver import MCPServer
@@ -65,7 +69,7 @@ def build(lib: Any) -> Any:
     except PackageNotFoundError:
         release = ""
     server = MCPServer(name="signal-chain-generator", title=APP_FULL_NAME,
-                       instructions=INSTRUCTIONS, version=release)
+                       instructions=INSTRUCTIONS, version=release, **server_options)
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True,
                                 openWorldHint=False)
 
@@ -74,7 +78,8 @@ def build(lib: Any) -> Any:
         """Every song in the library (newest first), the person's guitars and rigs, and their
         set lists by name. Use get_song for one song's versions and chain, list_sets for each
         set's songs in play order."""
-        return library_overview(lib)
+        with _as_caller():
+            return library_overview(lib)
 
     @server.tool(title="One song", annotations=read_only)
     def get_song(song_id: int, version_id: int | None = None) -> dict[str, Any]:
@@ -83,7 +88,8 @@ def build(lib: Any) -> Any:
         Without version_id it shows the version the song opens on (its favorite, else the
         newest)."""
         try:
-            return song_detail(lib, song_id, version_id)
+            with _as_caller():
+                return song_detail(lib, song_id, version_id)
         except ValueError as exc:  # a wrong id: tell the assistant, don't log a crash
             raise ToolError(str(exc)) from exc
 
@@ -91,16 +97,32 @@ def build(lib: Any) -> Any:
     def list_sets() -> dict[str, Any]:
         """Each set list with its songs in play order, the version each song plays and the
         pedal slot it was last sent to."""
-        return set_lists(lib)
+        with _as_caller():
+            return set_lists(lib)
 
     @server.tool(title="Pedal status", annotations=read_only)
     def pedal_status() -> dict[str, Any]:
         """Whether the pedal is reachable: plugged into this computer by USB, or relayed from a
         Chrome tab on another device. Also the preset names last read from it, if any. Does
         not read or write the pedal's presets."""
-        return pedal_summary()
+        with _as_caller():
+            return pedal_summary()
 
     return server
+
+
+def _as_caller() -> Any:
+    """Run as whoever the assistant signed in as (public port), else as the owner.
+
+    A guest's assistant gets that guest's library and relayed pedal, as the
+    web page would.
+    """
+    from mcp.server.auth.middleware.auth_context import get_access_token
+
+    from . import users
+
+    token = get_access_token()
+    return users.acting_as(token.subject or users.OWNER if token else users.OWNER)
 
 
 # -- what the tools return -----------------------------------------------------

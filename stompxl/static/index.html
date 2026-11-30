@@ -246,6 +246,7 @@
         <button class="more-item" type="button" id="more-setup">Set up this computer<span>API key, guitar, HX Edit and the pedal</span></button>
         <button class="more-item" type="button" id="more-homescreen" hidden>Add to Home Screen<span>Open the app full screen, like any other app</span></button>
         <button class="more-item" type="button" id="more-lan">Phones on this Wi-Fi<span>Pair a phone to use the app at home</span></button>
+        <button class="more-item" type="button" id="more-mcp">AI assistants<span>Use the app from Claude, ChatGPT and other assistants</span></button>
         <button class="more-item" data-open="update-dialog" id="more-update">Updates<span id="more-update-text">Check for a newer version</span></button>
         <button class="more-item" data-open="library-dialog">Back up or move your library<span>Export everything to one file, or bring a library in</span></button>
         <button class="more-item" data-open="settings-dialog" data-section="diag" data-title="Diagnostics" id="more-diag">Diagnostics<span>GitHub token and Send diagnostics</span></button>
@@ -483,6 +484,31 @@
   </div>
   <h3 class="set-title">Paired</h3>
   <ul class="lan-devices" id="lan-devices"></ul>
+  <form method="dialog"><button class="ghost">Close</button></form>
+</dialog>
+
+<dialog id="mcp-dialog" class="page">
+  <button type="button" class="page-back" data-close-dialog>&lsaquo; Back</button>
+  <h2>AI assistants</h2>
+  <p class="hint">Let an AI assistant use the app for you: "What's in my Friday set?", "Show me the chain for Thunderstruck", "Is the pedal plugged in?" For now assistants can only look: they can't change your library or the pedal.</p>
+  <div id="mcp-owner">
+    <h3 class="set-title">On this computer</h3>
+    <p class="hint" id="mcp-local"></p>
+    <h3 class="set-title">From your phone, the web or ChatGPT</h3>
+    <p class="hint">Claude on your phone or the web, ChatGPT and Gemini connect from their companies' servers, so the app needs a public https:// address. Point <strong>Tailscale Funnel</strong> or a <strong>Cloudflare Tunnel</strong> at the port below and type the address it gives you. Only the assistant connection is reachable there, and only with a code from this screen. <a href="https://github.com/kippjohnsonai-a11y/signal-chain-generator/blob/main/docs/mcp.md" target="_blank" rel="noopener">How to set it up</a></p>
+    <label for="mcp-url">Public address</label>
+    <input id="mcp-url" type="url" placeholder="https://your-computer.your-tailnet.ts.net" autocomplete="off" spellcheck="false">
+    <label class="toggle"><input type="checkbox" id="mcp-enabled"> Let assistants connect from anywhere</label>
+  </div>
+  <p class="hint" id="mcp-status"></p>
+  <div id="mcp-connect" hidden>
+    <p class="hint">Add the app to your assistant as a connector with this address. In Claude: <strong>Settings &rsaquo; Connectors &rsaquo; Add custom connector</strong>. In ChatGPT: <strong>Settings &rsaquo; Apps</strong>, add a custom app.</p>
+    <p><code id="mcp-connector-url"></code> <button type="button" class="ghost" id="mcp-copy">Copy</button></p>
+    <button type="button" class="primary" id="mcp-code-btn">Get a connection code</button>
+    <p class="hint" id="mcp-code"></p>
+  </div>
+  <h3 class="set-title">Connected</h3>
+  <ul class="lan-devices" id="mcp-assistants"></ul>
   <form method="dialog"><button class="ghost">Close</button></form>
 </dialog>
 

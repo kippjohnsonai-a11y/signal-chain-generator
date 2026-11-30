@@ -716,6 +716,8 @@ body.stage-locked .stage button:not(.st-lock) { opacity: .45; }
 .lan-qr { margin: 12px 0; max-width: 260px; }
 .lan-qr svg { width: 100%; height: auto; display: block; border-radius: 6px; }
 .lan-devices { list-style: none; padding: 0; margin: 6px 0 12px; display: grid; gap: 8px; }
+.mcp-code { font-size: 1.3em; letter-spacing: .08em; }
+#mcp-connector-url { word-break: break-all; }
 .lan-devices li { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 /* ---------------------------------------------------------------- help (help.js)
