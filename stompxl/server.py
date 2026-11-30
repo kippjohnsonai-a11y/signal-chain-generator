@@ -1296,11 +1296,11 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
 
     @app.post("/api/nam/check-pedal")
     def nam_check_pedal() -> dict[str, Any]:
-        """Read the pedal's presets (read-only) and report the NAM captures they use."""
+        """Read the pedal's IR list (read-only) and report which NAM packs it holds."""
 
         def work(report: Any) -> dict[str, Any]:
-            report("Reading your presets from the pedal (nothing on it changes)...")
-            return namlib.nam_on_pedal(pedal.read_all(report))
+            report("Reading the pedal's IR list (nothing on it changes)...")
+            return namlib.nam_on_pedal_irs(pedal.ir_list())
 
         return {"job_id": jobs.start(work)}
 

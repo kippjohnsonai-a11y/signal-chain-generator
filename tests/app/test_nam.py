@@ -453,9 +453,16 @@ def test_generating_nam_on_the_pedal_with_nothing_listed_asks_which_are_on_it(tm
     refused = client.post("/api/generate", json=body)
     assert refused.status_code == 409 and refused.json()["detail"] == NO_CAPTURES
 
-    monkeypatch.setattr(pedal, "read_all", lambda report: {5: ("Song", _nam_preset(104))})
+    from stompxl import namlib
+
+    tweed = next(e for e in namlib.pack("starter") if e["name"] == "Tweed Deluxe")
+    held = [{"slot": tweed["slot"], "name": namlib.wav_name(tweed["slot"], tweed["name"])[:-4], "md5": ""},
+            {"slot": 3, "name": "My cab", "md5": ""},
+            {"slot": 121, "name": "renamed by hand", "md5": ""}]
+    monkeypatch.setattr(pedal, "ir_list", lambda: held)
     checked = _wait(client, client.post("/api/nam/check-pedal").json()["job_id"])
-    assert checked["packs"] == ["starter"]
+    assert checked["packs"] == ["starter"] and checked["counts"]["starter"]["found"] == 1
+    assert [s["slot"] for s in checked["slots"]] == [tweed["slot"]]
     assert client.post("/api/nam/on-pedal", json={"packs": ["nope"]}).status_code == 400
     marked = client.post("/api/nam/on-pedal", json={"packs": checked["packs"]}).json()
     assert len(marked["nam_captures"]) == 20 and marked["nam_packs"][0]["listed"] == 20

@@ -46,7 +46,7 @@ The converter is [hx-stomp-nam-lite's](https://github.com/nocaseguy/hx-stomp-nam
 
 ### Already on your pedal? (a new computer)
 
-Each computer keeps its own list of captures, so a new computer, or a fresh install, starts with none even when the pedal already has them. Generating for NAM on the pedal then asks **Which NAMs are on your pedal?** (also in Settings > NAM captures): tick the packs that are on it (starter, full-rig, extended) and the app lists them, with nothing downloaded and nothing on the pedal changed. Not sure? **Check my pedal** reads your presets (read-only) and ticks the packs whose slots they use; a slot that isn't in a pack is named so you can add it by hand. The pedal can't yet be asked for its IR list itself, so this goes by what your presets use. Moving your library with More > Back up or move your library carries the list too.
+Each computer keeps its own list of captures, so a new computer, or a fresh install, starts with none even when the pedal already has them. Generating for NAM on the pedal then asks **Which NAMs are on your pedal?** (also in Settings > NAM captures): tick the packs that are on it (starter, full-rig, extended) and the app lists them, with nothing downloaded and nothing on the pedal changed. Not sure? **Check my pedal** reads the pedal's IR list (read-only, a few seconds) and ticks each pack whose captures are in their slots under the names the app gives them. Moving your library with More > Back up or move your library carries the list too.
 
 The command line does the same: `stompxl nam starter`, `stompxl nam full-rig`, `stompxl nam find fender twin`, and `stompxl nam add LINK --slot 30 --name "Twin Edge" --model "edge"`. Sign in from the app first.
 

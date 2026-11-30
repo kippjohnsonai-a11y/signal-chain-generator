@@ -3009,7 +3009,7 @@ $("#nam-pedal-check").addEventListener("click", async () => {
   const out = $("#nam-pedal-result");
   const btn = $("#nam-pedal-check");
   log.hidden = false;
-  log.textContent = "Reading your presets...";
+  log.textContent = "Reading the IR list...";
   out.innerHTML = "";
   btn.disabled = true;
   try {
@@ -3018,22 +3018,19 @@ $("#nam-pedal-check").addEventListener("click", async () => {
     for (;;) {
       await new Promise((r) => setTimeout(r, 1200));
       job = await api(`/api/jobs/${job_id}`);
-      log.textContent = job.log.slice(-1)[0] || "Reading your presets...";
+      log.textContent = job.log.slice(-1)[0] || "Reading the IR list...";
       if (job.status !== "running") break;
     }
     if (job.status !== "done") throw new Error(job.error || "That didn't work");
     const r = job.result;
     log.hidden = true;
     const titles = Object.fromEntries((state.settings.nam_packs || []).map((p) => [p.name, p.title]));
-    if (!r.slots.length) {
-      out.innerHTML = `<p>None of your ${r.presets_read} presets use a NAM block yet, so the pedal can't say which captures it holds. If you loaded the packs in HX Edit, tick them above.</p>`;
+    if (!r.packs.length) {
+      out.innerHTML = `<p>None of the app's NAM packs are on your pedal (${r.irs_read} of 128 IR slots hold an IR). Get them from TONE3000 below, then Load onto my pedal.</p>`;
     } else {
-      renderNamPedalPacks(r.packs.length ? r.packs : null);
-      const found = r.packs.map((p) => titles[p] || p);
-      out.innerHTML = `<p>${r.presets_read} presets read. NAM captures in use: IR slot${r.slots.length === 1 ? "" : "s"} ${r.slots.map((s) => s.slot).join(", ")}.`
-        + (found.length ? ` That's the ${found.join(" and the ")}: ticked above, tap the button to confirm.` : "")
-        + "</p>"
-        + (r.unknown.length ? `<p>Slot${r.unknown.length === 1 ? "" : "s"} ${r.unknown.join(", ")} ${r.unknown.length === 1 ? "isn't" : "aren't"} in a pack. Add ${r.unknown.length === 1 ? "it" : "them"} with a name in Settings > NAM captures so the app can pick ${r.unknown.length === 1 ? "it" : "them"} (used in ${esc(r.slots.filter((s) => r.unknown.includes(s.slot)).flatMap((s) => s.presets).slice(0, 3).join(", "))}).</p>` : "");
+      renderNamPedalPacks(r.packs);
+      const found = r.packs.map((p) => `the ${titles[p] || p} (${r.counts[p].found} of ${r.counts[p].of})`);
+      out.innerHTML = `<p>Found ${found.join(" and ")} on your pedal: ticked above, tap the button to confirm.</p>`;
     }
   } catch (err) {
     log.textContent = err.message;
