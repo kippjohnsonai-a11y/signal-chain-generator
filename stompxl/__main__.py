@@ -37,6 +37,11 @@ def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "nam":
         nam(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "mcp":
+        from . import mcp_server
+
+        mcp_server.bridge(sys.argv[2:])
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "audit-models":
         from . import audit
 

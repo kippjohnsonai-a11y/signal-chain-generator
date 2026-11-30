@@ -51,6 +51,7 @@ from . import (
     levels,
     library_io,
     live,
+    mcp_server,
     namlib,
     pedal,
     quick_picks,
@@ -510,7 +511,12 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
     def make_caller() -> Any:
         users.charge_claude_job()
         return build_caller()
-    app = FastAPI(title=APP_FULL_NAME)
+    # AI assistants (MCP) on this computer: read-only tools over the same library.
+    mcp = mcp_server.build(lib)
+    mcp_endpoint, mcp_lifespan = mcp_server.prepare(mcp)
+    app = FastAPI(title=APP_FULL_NAME, lifespan=mcp_lifespan)
+    app.add_route(mcp_server.PATH, mcp_endpoint, methods=["GET", "POST", "DELETE"],
+                  include_in_schema=False)
     diagnostics.install_log_ring()
 
     @app.exception_handler(HTTPException)
