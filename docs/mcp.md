@@ -1,17 +1,47 @@
 # Using the app from an AI assistant (MCP)
 
-The app speaks the [Model Context Protocol](https://modelcontextprotocol.io), so an AI assistant can use it for you: "What's in my Friday set?", "Show me the chain for Thunderstruck", "Is the pedal plugged in?" That works from assistants on the same computer (Claude Desktop, Claude Code, Cursor) and, once you give the app a public address, from Claude on your phone or the web, ChatGPT and Gemini.
+The app speaks the [Model Context Protocol](https://modelcontextprotocol.io), so an AI assistant can use it for you: "Make me a chain for Thunderstruck", "Put together a set for Friday from my starred songs", "Turn the delay down in the solo", "Even out the levels in my Friday set". That works from assistants on the same computer (Claude Desktop, Claude Code, Cursor) and, once you give the app a public address, from Claude on your phone or the web, ChatGPT and Gemini.
 
-**This first version is read-only.** The assistant can look through your library and set lists and see whether the pedal is reachable. It can't change anything yet, and it never touches the pedal's presets. Making presets, editing set lists and sending to the pedal come in later versions, and sending to the pedal will stay off until you turn it on.
+**The assistant can add to your library but never takes anything away.** Every change it makes to a chain is saved as a new version, and the old one stays. It can make set lists and reorder them, but it can't delete songs, versions or sets. It never touches the pedal: you send to the pedal from the app, as now. Sending to the pedal from an assistant comes in a later version, and it will stay off until you turn it on.
 
 ## What the assistant can do
+
+**Looking**
 
 | Tool | What it does |
 | --- | --- |
 | `get_library` | Every song, your guitars and rigs, and your set lists by name |
 | `get_song` | One song's versions, and one version's signal chain: each block, the settings that differ from the model's defaults, and the snapshots |
 | `list_sets` | Each set list with its songs in play order and the pedal slot each was last sent to |
+| `list_models` | The amps, cabs and effects a block can use, with what each is based on |
+| `estimate_set_levels` | How loud each song in a set is likely to be, and why |
 | `pedal_status` | Whether the pedal is plugged into this computer or relayed from a Chrome tab, and the preset names last read from it |
+
+**Making and changing chains**
+
+| Tool | What it does |
+| --- | --- |
+| `generate_chain` | The app's own AI builds a chain for a song, for your guitar and rig. Needs the AI key set in **More → AI** |
+| `refine_version` | The app's AI changes a chain from a description ("less fizz in the lead"). Needs the AI key |
+| `new_blank_song` | A new song with a simple starting chain. No AI key needed |
+| `edit_version` | Changes values, swaps, adds, removes or moves blocks, footswitches, snapshots and the Output level. No AI key needed |
+| `explain_block` | A plain-English guide to one block's settings |
+| `set_open_version` | Picks which version a song plays |
+| `get_job` | Checks on a chain that takes longer than about 25 seconds to make |
+
+**Set lists**
+
+| Tool | What it does |
+| --- | --- |
+| `create_set` | A new set list, with its songs in order |
+| `set_set_songs` | Reorders a set, adds songs and drops songs (they stay in the library) |
+| `rename_set` | Renames a set list |
+| `star_song` | Stars or unstars a song |
+| `apply_set_levels` | Evens out a set: a new version of each song that needs it, with only the Output level changed |
+
+There's also a ready-made prompt, **Build a set list for a gig**, in assistants that show MCP prompts.
+
+A chain the app's AI makes costs the same as making it in the app, on your own AI key. A guest's assistant counts against that guest's daily allowance. The assistant you're chatting with can also write chains itself with `new_blank_song` and `edit_version`, without the app's key.
 
 ## Set it up
 
