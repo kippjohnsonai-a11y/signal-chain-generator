@@ -246,6 +246,21 @@ class TestLinks:
         stats = DocumentWriter(session).write_document(b"\x00" * (CREDIT_UNIT * 2), slot=0)
         assert stats.units == 3
 
+    def test_a_relayed_credit_past_the_guard_that_caught_up_goes_on(self):
+        """Dec 1: a healthy IR upload stopped on one 248 ms relayed credit."""
+        latency = 0.25
+        session = FakeSession([_credit()] * 8, latency=latency)
+        session.link_latency_ms = 45.0
+        writer = DocumentWriter(session)
+        stats = writer.write_document(b"\x00" * (CREDIT_UNIT * 2), slot=0)
+        assert stats.units == 3 and stats.slow_relayed_credits == 2
+
+    def test_a_relayed_credit_past_the_hard_bound_still_stops(self):
+        session = FakeSession([_credit()] * 8, latency=1.2)
+        session.link_latency_ms = 45.0
+        with pytest.raises(WriteAbortedError, match="credit took"):
+            DocumentWriter(session).write_document(b"\x00" * (CREDIT_UNIT * 2), slot=0)
+
     def test_local_usb_keeps_the_tight_guard(self):
         session = FakeSession([])
         assert DocumentWriter(session).slow_credit_ms() == SLOW_CREDIT_MS

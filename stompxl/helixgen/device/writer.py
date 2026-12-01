@@ -74,6 +74,13 @@ SLOW_CREDIT_MS: Final = 20.0
 #: tailnet), which says nothing about the pedal, so the guard allows for it.
 RELAY_SLACK_MS: Final = 60.0
 
+#: Over the relay, one slow credit that has caught up with everything sent is
+#: the network, not the pedal: a single relayed read took 72-161 ms in #148,
+#: and Dec 1 stopped a healthy IR upload at 248 ms against a 215 ms bound.
+#: Only a credit slower than this, or one that is also behind, stops a
+#: relayed write.
+RELAY_HARD_MS: Final = 1000.0
+
 #: How many frames to sift while waiting for one credit.
 MAX_FRAMES_PER_CREDIT: Final = 64
 #: Pause per credit unit the device is behind, before sending the next unit.
@@ -170,6 +177,9 @@ class WriteStats:
     strays: int = 0
     #: Credits that came back before the device had taken everything sent.
     lagging_credits: int = 0
+    #: Relayed credits past the latency guard that had caught up, so the
+    #: transfer went on.
+    slow_relayed_credits: int = 0
     credit_latencies_ms: list[float] = field(default_factory=list)
 
     @property
@@ -231,8 +241,15 @@ class DocumentWriter:
         #: Frames consumed while waiting for credits that were not credits. They
         #: are put back for the caller, because the apply-ACK hides in here.
         self.strays: list[Frame] = []
+        #: Whether the last credit counted fewer bytes than had been sent.
+        self._last_behind = False
 
     # -- the transfer ------------------------------------------------------
+
+    def _network_slow(self, latency: float) -> bool:
+        """Whether a slow credit is the relay's network rather than the pedal."""
+        relayed = float(getattr(self.session, "link_latency_ms", 0.0) or 0.0) > 0
+        return relayed and latency <= RELAY_HARD_MS and not self._last_behind
 
     def slow_credit_ms(self) -> float:
         """The latency guard for this link: :data:`SLOW_CREDIT_MS` on local USB,
@@ -298,7 +315,11 @@ class DocumentWriter:
             self.stats.credits += 1
             self.stats.credit_latencies_ms.append(latency)
 
-            if not final and latency > slow_ms:
+            if not final and latency > slow_ms and self._network_slow(latency):
+                self.stats.slow_relayed_credits += 1
+                logger.warning("Unit %d's credit took %.0f ms over the relay, but the pedal "
+                               "has taken everything sent; going on", position, latency)
+            elif not final and latency > slow_ms:
                 raise WriteAbortedError(
                     f"Unit {position}'s credit took {latency:.0f} ms "
                     f"(healthy is 1-3 ms plus the link's own delay, and {slow_ms:.0f} ms "
@@ -335,6 +356,7 @@ class DocumentWriter:
             if is_credit_from(frame, device_channel):
                 waited = (time.perf_counter() - started) * 1000.0
                 behind = 0 if covers is None else (covers - frame.arg) & 0xFFFFFFFF
+                self._last_behind = 0 < behind < 0x80000000
                 if 0 < behind < 0x80000000 and not final:
                     self.stats.lagging_credits += 1
                     pause = min(LAG_PAUSE_MAX_S,
