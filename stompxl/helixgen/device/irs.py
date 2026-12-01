@@ -82,6 +82,11 @@ NAME_CHARS: Final = 16
 #: How long a flash write may take to show up in the list.
 WRITE_WAIT_S: Final = 30.0
 POLL_INTERVAL_S: Final = 0.4
+#: Quiet time after END before the first poll: tonepush measured ~300 ms from
+#: "accepted" to "done" for a deferred write.
+WRITE_SETTLE_S: Final = 1.0
+#: Pause before a fresh session when a poll timed out mid-write.
+BUSY_RETRY_S: Final = 1.0
 #: Frames one IR load can spend: its ~17 units of two frames, the bootstrap's
 #: listings and a few polls. A session is recycled before a load rather than
 #: letting the sequence byte wrap mid-transfer.
@@ -202,6 +207,7 @@ class IrStore:
         self._sleep = sleep
         self._clock = clock
         self.session = open_session()
+        self._fresh_at = self.session.frames_sent
         self._ready = False
 
     def __enter__(self) -> IrStore:
@@ -223,9 +229,25 @@ class IrStore:
 
         if self.session.frames_sent + frames >= SEQUENCE_BUDGET:
             logger.info("IRs: recycling the pedal session (%d frames sent)", self.session.frames_sent)
-            self.session.close()
-            self.session = self._open()
-            self._ready = False
+            self._recycle()
+
+    def _recycle(self) -> None:
+        self.session.close()
+        self.session = self._open()
+        self._fresh_at = self.session.frames_sent
+        self._ready = False
+
+    def _fresh(self) -> None:
+        """Start an upload from a new session, as HX Edit's capture and the
+        first-time list (which works) do.
+
+        A second END/setlists/presets/READY/list/BEGIN run in a session that
+        has already read samples is the one sequence nobody has seen work: the
+        first load on hardware (Nov 30) timed out right after it.
+        """
+        if self.session.frames_sent > self._fresh_at:
+            logger.info("IRs: fresh pedal session for the upload")
+            self._recycle()
 
     def _command(self, op: int, target: Any) -> Any:
         reply = self.session.command(op=op, target=target)
@@ -304,10 +326,31 @@ class IrStore:
 
     # -- writes --------------------------------------------------------------
 
-    def _wait(self, done: Callable[[list[IrSlot]], bool]) -> list[IrSlot] | None:
+    def _wait(self, done: Callable[[list[IrSlot]], bool], *, settle_s: float = 0.0
+              ) -> list[IrSlot] | None:
+        """Poll the list until ``done`` accepts it.
+
+        The pedal may not answer while it writes flash. A read that times out
+        then is not a failure of the write: the session is replaced (a fresh
+        one drains whatever was half sent) and polling carries on until the
+        deadline. Only a timeout on the last chance is raised.
+        """
+        from stompxl.helixgen.device.usb import DeviceError
+
         deadline = self._clock() + WRITE_WAIT_S
+        if settle_s:
+            self._sleep(settle_s)
         while True:
-            irs = self.list()
+            try:
+                irs = self.list()
+            except DeviceError as exc:
+                if self._clock() >= deadline:
+                    raise
+                logger.warning("IRs: the list didn't answer while the pedal writes (%s); "
+                               "trying again in a fresh session", exc)
+                self._sleep(BUSY_RETRY_S)
+                self._recycle()
+                continue
             if done(irs):
                 return irs
             if self._clock() >= deadline:
@@ -325,12 +368,14 @@ class IrStore:
         name = clean_name(name)
         want_md5 = stored_md5(samples)
 
+        self._fresh()
         self._room(FRAMES_PER_LOAD)
         held = self.bootstrap()
         if any(ir.slot == slot and ir.name == name for ir in held):
             # The list couldn't tell this load from the one already there, and
             # returning early stacks the next flash write onto this one.
             self.clear(slot, _bootstrapped=True)
+            self._fresh()
             self._room(FRAMES_PER_LOAD)
             self.bootstrap()
 
@@ -353,7 +398,7 @@ class IrStore:
         def landed(irs: list[IrSlot]) -> bool:
             return any(ir.slot == slot and ir.name == name for ir in irs)
 
-        irs = self._wait(landed)
+        irs = self._wait(landed, settle_s=WRITE_SETTLE_S)
         if irs is None:
             raise IrError(f"The pedal took the IR but slot {slot + 1} still doesn't show "
                           f"{name!r}. It may still be writing: wait, then check the list.")

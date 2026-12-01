@@ -18,7 +18,7 @@ from stompxl.helixgen.device.frames import (
     decode_command,
     encode_command,
 )
-from stompxl.helixgen.device.usb import Reply
+from stompxl.helixgen.device.usb import DeviceError, Reply
 
 
 def _samples(count: int, seed: float = 0.1) -> bytes:
@@ -33,7 +33,8 @@ class FakePedal:
     """
 
     def __init__(self, held: dict[int, tuple[str, bytes]] | None = None, *, write_delay: int = 1,
-                 corrupt: bool = False):
+                 corrupt: bool = False, busy_lists: int = 0):
+        self.busy_lists = busy_lists
         self.slots: dict[int, tuple[str, bytes]] = dict(held or {})
         self.write_delay = write_delay
         self.corrupt = corrupt
@@ -88,6 +89,9 @@ class FakePedal:
         self.ops.append(op)
         self.frames_sent += 1
         if op == irs.OP_LIST_IRS:
+            if self._pending and self.busy_lists:
+                self.busy_lists -= 1
+                raise DeviceError("Bulk read failed: read timed out after 2000 ms")
             if self._pending:
                 self._pending_reads += 1
                 if self._pending_reads > self.write_delay:
@@ -234,6 +238,26 @@ def test_the_session_is_recycled_before_the_sequence_wraps():
         pedal.frames_sent = 190
         store.list()
     assert len(opened) == 2
+
+
+def test_a_list_that_times_out_while_the_pedal_writes_is_retried_in_a_fresh_session():
+    pedal = FakePedal(busy_lists=2)
+    opened: list = []
+    with _store(pedal, opened) as store:
+        stored = store.load(4, "Cab", _samples(512))
+    assert stored.name == "Cab"
+    assert len(opened) == 3
+
+
+def test_a_load_after_a_read_starts_from_a_fresh_session():
+    pedal = FakePedal({0: ("Allure", _samples(1024))})
+    opened: list = []
+    with _store(pedal, opened) as store:
+        store.list()
+        store.read(0)
+        store.load(0, "Inch off Edge", _samples(1024, 0.4))
+    assert len(opened) == 2
+    assert pedal.slots[0][0] == "Inch off Edge"
 
 
 def test_checksum_and_md5_match_the_measured_rules():

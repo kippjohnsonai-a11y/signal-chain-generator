@@ -224,3 +224,27 @@ def identity_query_body(identity_op: int) -> bytes:
     why this does not go through :func:`encode_command`'s caller-side packing.
     """
     return encode_command(identity_op, bytes((identity_op,)))
+
+
+def split_frames(raw: bytes) -> list[Frame]:
+    """Every frame in one transfer, in order.
+
+    Frames sit back to back on 4-byte boundaries (a 17-byte body is followed by
+    3 bytes of padding). Whatever is left that can't be a frame -- the wire's
+    zero padding -- is ignored. The first frame is parsed as strictly as
+    :func:`decode_frame` always has.
+    """
+    frames = [decode_frame(raw)]
+    offset = _frame_span(frames[0])
+    while len(raw) - offset >= HEADER_SIZE:
+        declared = struct.unpack_from("<H", raw, offset)[0]
+        if declared < 8 or declared - 8 > len(raw) - offset - HEADER_SIZE:
+            break
+        frame = decode_frame(raw[offset:])
+        frames.append(frame)
+        offset += _frame_span(frame)
+    return frames
+
+
+def _frame_span(frame: Frame) -> int:
+    return HEADER_SIZE + ((frame.declared_body_len + 3) & ~3)

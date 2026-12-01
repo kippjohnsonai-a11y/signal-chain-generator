@@ -56,9 +56,9 @@ from stompxl.helixgen.device.frames import (
     Frame,
     FrameError,
     decode_command,
-    decode_frame,
     encode_command,
     encode_frame,
+    split_frames,
 )
 
 logger = logging.getLogger(__name__)
@@ -445,6 +445,8 @@ class Session:
         self._presets_open = False
         self._frames_sent = 0
         self._txn = 1000
+        #: Frames that arrived in the same transfer as one already returned.
+        self._held_frames: list[Frame] = []
         #: Keepalives :meth:`settle` has collected from the pedal.
         self.keepalives_seen = 0
         #: The pedal's own ``arg`` on the last frame it sent: its running count
@@ -620,7 +622,20 @@ class Session:
         return bytes(data)
 
     def _read_frame(self, *, timeout_ms: int = TIMEOUT_MS) -> Frame:
-        return decode_frame(self._read_raw(timeout_ms=timeout_ms))
+        """The next frame from the pedal, one at a time.
+
+        **One transfer can carry several frames.** Over the browser relay a
+        read regularly returns a credit and the frame after it together (32 or
+        52 bytes, Nov 30, #148). Taking only the first lost the rest: the
+        writer saw stale credits and paused for "lag" on every unit, and the
+        reply to END after an IR load was dropped, so the read for it timed
+        out with the pedal still healthy.
+        """
+        if self._held_frames:
+            return self._held_frames.pop(0)
+        frames = split_frames(self._read_raw(timeout_ms=timeout_ms))
+        self._held_frames.extend(frames[1:])
+        return frames[0]
 
     def drain(self) -> int:
         """Discard bulk data left over from a previous session.
