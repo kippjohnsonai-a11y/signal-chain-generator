@@ -51,6 +51,7 @@ from typing import Any, Final
 from stompxl.helixgen.device.frames import (
     CMD_CHUNK,
     CMD_DATA,
+    CMD_IDLE,
     Frame,
     encode_command,
 )
@@ -229,7 +230,14 @@ def is_credit_from(frame: Frame, device_channel: int) -> bool:
     Both halves matter. Matching on the opcode alone admits the status channel's
     own page frame, which is also an empty ``cmd 0x08``.
     """
-    return frame.cmd == CMD_CHUNK and not frame.body and frame.src == device_channel
+    return (frame.cmd in CREDIT_CMDS and not frame.body
+            and frame.src == device_channel)
+
+
+#: ``0x18`` is a credit with the keepalive bit set: #151 shows four of them in a
+#: row, each moving the device's byte count on by a unit, while the writer
+#: waited for a "real" credit and timed a 248 ms wait.
+CREDIT_CMDS: Final = frozenset({CMD_CHUNK, CMD_CHUNK | CMD_IDLE})
 
 
 class DocumentWriter:
@@ -309,7 +317,7 @@ class DocumentWriter:
                 self.stats.bytes_sent += len(frame_body)
 
             latency = self._await_credit(
-                unit=position, final=final,
+                unit=position, final=final, frames=len(frames),
                 covers=None if base is None else (base + self.stats.bytes_sent) & 0xFFFFFFFF)
             self.stats.units += 1
             self.stats.credits += 1
@@ -337,27 +345,40 @@ class DocumentWriter:
 
     def _await_credit(
         self, *, unit: int, final: bool, allow_reply: bool = False,
-        covers: int | None = None,
+        covers: int | None = None, frames: int = 1,
     ) -> float:
-        """Block until one real credit arrives, holding anything else.
+        """Block until the device has credited the unit, holding anything else.
 
-        With ``covers``, the byte count the credit should carry: one that is
-        behind it gets the device a pause before the caller sends more (see
-        guard 1). Returns the wait for the credit in milliseconds, pause not
+        **The device credits each frame, not each unit** (#151: +496, then +16,
+        as two separate credits). Reading one credit per unit left the second
+        for the next unit to find, so every unit after the first looked a frame
+        behind, the "lag" pauses grew to a second a unit, and the latency guard
+        timed the wrong credit. With ``covers`` (the byte count the device
+        should reach), credits are read until one reaches it, at most one per
+        frame of the unit plus one stale one. A credit still behind after that
+        gets the device a pause before the caller sends more (see guard 1).
+
+        Returns the wait for the first credit in milliseconds, pause not
         included. Strays are kept rather than dropped: the edit apply-ACK
         arrives as one, and a write whose ACK lands mid-transfer would otherwise
         be reported as unacknowledged.
         """
         started = time.perf_counter()
         device_channel = self.session._state.channel.device
+        waited: float | None = None
+        credits = 0
 
         for _ in range(MAX_FRAMES_PER_CREDIT):
             frame = self.session._receive()
             if is_credit_from(frame, device_channel):
-                waited = (time.perf_counter() - started) * 1000.0
+                credits += 1
+                if waited is None:
+                    waited = (time.perf_counter() - started) * 1000.0
                 behind = 0 if covers is None else (covers - frame.arg) & 0xFFFFFFFF
                 self._last_behind = 0 < behind < 0x80000000
-                if 0 < behind < 0x80000000 and not final:
+                if self._last_behind and credits <= frames:
+                    continue  # the rest of this unit's credits are on their way
+                if self._last_behind and not final:
                     self.stats.lagging_credits += 1
                     pause = min(LAG_PAUSE_MAX_S,
                                 LAG_PAUSE_PER_UNIT_S * -(-behind // CREDIT_UNIT))

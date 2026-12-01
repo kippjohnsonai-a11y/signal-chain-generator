@@ -297,13 +297,35 @@ class TestLaggingCredits:
 
     def test_a_credit_behind_what_was_sent_pauses_before_the_next_unit(self, monkeypatch):
         blob, n = self._blob_units(4)
-        # #117's pattern: 496 taken of the first unit, then 512, then nothing more.
-        args = [*[0x448, 0x458, 0x648, 0x648][: n - 1], 0x258 + 4096]
-        session, pauses = self._session(args[:n], monkeypatch)
+        # A unit's frame credits and one more all stop short: the pedal really is behind.
+        args = [a for k in range(n - 1) for a in [0x258 + CREDIT_UNIT * k // 2] * 3]
+        args.append(0x258 + 4096)
+        session, pauses = self._session(args, monkeypatch)
         stats = DocumentWriter(session).write_document(blob)
         assert stats.lagging_credits == n - 1
         assert pauses and all(0 < p <= 1.0 for p in pauses)
         assert pauses[-1] > pauses[0]          # further behind, longer pause
+
+    def test_a_credit_per_frame_is_not_lag(self, monkeypatch):
+        """#151: the pedal credits the 496-byte frame, then the 16-byte one."""
+        blob, n = self._blob_units(4)
+        args = [a for k in range(n) for a in (0x258 + CREDIT_UNIT * k + 496,
+                                              0x258 + CREDIT_UNIT * (k + 1))]
+        session, pauses = self._session(args, monkeypatch)
+        stats = DocumentWriter(session).write_document(blob)
+        assert stats.lagging_credits == 0 and pauses == []
+
+    def test_a_credit_with_the_keepalive_bit_is_a_credit(self, monkeypatch):
+        from stompxl.helixgen.device.frames import CMD_IDLE
+
+        blob, n = self._blob_units(2)
+        session, _pauses = self._session([0x258 + CREDIT_UNIT * (i + 1) for i in range(n)],
+                                         monkeypatch)
+        session._replies = [Frame(src=f.src, dst=f.dst, cmd=CMD_CHUNK | CMD_IDLE, seq=0,
+                                  arg=f.arg, body=b"", declared_body_len=0)
+                            for f in session._replies]
+        stats = DocumentWriter(session).write_document(blob)
+        assert stats.credits == n and stats.strays == 0
 
     def test_without_a_byte_count_nothing_changes(self, monkeypatch):
         blob, n = self._blob_units(2)
