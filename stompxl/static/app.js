@@ -67,6 +67,9 @@ async function api(path, opts = {}) {
 
 function toast(message, error = false) {
   const el = $("#toast");
+  // A modal dialog sits above the page: put the toast inside the top one.
+  const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if (el.parentElement !== host) host.append(el);
   logEvent(`${error ? "error shown" : "shown"}: ${message}`);
   if (error) lastError = { message, at: Date.now() };
   el.textContent = message;
@@ -3129,6 +3132,8 @@ function renderIrs(irs) {
   const empty = [];
   for (let s = 1; s <= 128; s++) if (!taken.has(s)) empty.push(s);
   $("#irs-empty").textContent = `${irs.length} of 128 slots hold an IR.` + (empty.length ? ` Empty: ${irRanges(empty)}.` : "");
+  const slot = $("#irs-load-form").elements.slot;
+  if (!slot.value && empty.length) slot.value = empty[0];
   $("#irs-rows").innerHTML = irs.map((ir) => `<li data-slot="${ir.slot}">
       <span class="ir-slot">${ir.slot}</span>
       <input class="grow" value="${esc(ir.name)}" maxlength="16" aria-label="Name of IR ${ir.slot}">
@@ -3136,11 +3141,20 @@ function renderIrs(irs) {
       <button type="button" class="ghost" data-ir-clear>Clear</button></li>`).join("");
 }
 
+// Progress and errors show in the IR page itself: a toast would sit behind it.
+function irStatus(text, { error = false } = {}) {
+  const box = $("#irs-status");
+  box.hidden = false;
+  box.classList.toggle("error", error);
+  $("#irs-log").textContent = text;
+  $("#irs-diag").hidden = !(error && state?.account && !state.account.guest);
+  box.scrollIntoView({ block: "nearest" });
+}
+
 async function runIrJob(path, body, done = "Done") {
+  irStatus("Working...");
   const log = $("#irs-log");
-  log.hidden = false;
-  log.textContent = "Working...";
-  const buttons = [...$("#irs-dialog").querySelectorAll("button")];
+  const buttons = [...$("#irs-dialog").querySelectorAll("button:not(#irs-diag)")];
   for (const b of buttons) b.disabled = true;
   try {
     const { job_id } = await api(path, { method: "POST", body });
@@ -3149,6 +3163,7 @@ async function runIrJob(path, body, done = "Done") {
       await new Promise((r) => setTimeout(r, 1000));
       job = await api(`/api/jobs/${job_id}`);
       log.textContent = job.log.join("\n") || "Working...";
+      log.scrollTop = log.scrollHeight;
       if (job.status !== "running") break;
     }
     if (job.status !== "done") throw new Error(job.error || "That didn't work");
@@ -3158,11 +3173,14 @@ async function runIrJob(path, body, done = "Done") {
     if (r.loaded) parts.push(`loaded ${r.loaded.length}`);
     if (r.skipped && r.skipped.length) parts.push(`${r.skipped.length} already there`);
     if (r.backups && r.backups.length) parts.push(`saved ${r.backups.length} old IR${r.backups.length === 1 ? "" : "s"} to the backups folder`);
-    log.textContent += `\n\n${done}${parts.length ? ": " + parts.join(", ") : ""}.`;
+    irStatus(`${done}${parts.length ? ": " + parts.join(", ") : ""}.`);
     return r;
   } catch (err) {
-    log.textContent += "\n" + err.message;
-    toast(err.message, true);
+    logEvent(`error shown: ${err.message}`);
+    lastError = { message: err.message, at: Date.now() };
+    $("#irs-diag").dataset.error = err.message;
+    const progress = log.textContent === "Working..." ? "" : `${log.textContent}\n\n`;
+    irStatus(progress + err.message, { error: true });
     return null;
   } finally {
     for (const b of buttons) b.disabled = false;
@@ -3170,11 +3188,12 @@ async function runIrJob(path, body, done = "Done") {
 }
 
 function openIrs() {
-  $("#irs-log").hidden = true;
+  $("#irs-status").hidden = true;
   $("#irs-dialog").showModal();
   runIrJob("/api/irs/list", undefined, "Read the list");
 }
 
+$("#irs-diag").addEventListener("click", (e) => openDiagnostics(e.currentTarget.dataset.error || ""));
 $("#irs-open").addEventListener("click", openIrs);
 $("#irs-read").addEventListener("click", () => runIrJob("/api/irs/list", undefined, "Read the list"));
 const LOAD_NAM_ASK = "Load your converted NAM captures into their IR slots? Slots that already hold the same capture are skipped. Anything else in those slots is saved to the backups folder, then replaced. This takes about 5 seconds per capture.";
@@ -3184,7 +3203,7 @@ $("#irs-load-nam").addEventListener("click", () => {
 $("#nam-load-pedal").addEventListener("click", () => {
   if (!confirm(LOAD_NAM_ASK)) return;
   $("#nam-dialog").close();
-  $("#irs-log").hidden = true;
+  $("#irs-status").hidden = true;
   $("#irs-dialog").showModal();
   runIrJob("/api/irs/load-nam", undefined, "Finished");
 });

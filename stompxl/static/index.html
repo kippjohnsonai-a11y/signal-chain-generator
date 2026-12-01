@@ -748,23 +748,28 @@
 <dialog id="irs-dialog" class="page">
   <button type="button" class="page-back" data-close-dialog>&lsaquo; Back</button>
   <h2>IRs on your pedal</h2>
+  <div id="irs-status" class="irs-status" role="status" aria-live="polite" hidden>
+    <pre id="irs-log"></pre>
+    <button type="button" class="ghost" id="irs-diag" hidden>Send diagnostics</button>
+  </div>
   <div class="stack">
-    <p class="hint">Load, rename and clear the pedal's IR slots (HX Edit's Impulses list) right from here. Quit HX Edit first: only one app can use the pedal at a time. Before a slot is loaded over or cleared, what it held is saved to the backups folder.</p>
-    <p><button type="button" class="primary" id="irs-read">Read the IR list</button> <span class="hint">Only reads: nothing on the pedal changes.</span></p>
-    <p><button type="button" class="ghost" id="irs-load-nam">Load my NAM captures onto the pedal</button> <span class="hint">Puts each converted capture from the IR folder into its slot, and skips the ones already there.</span></p>
-    <pre id="irs-log" class="hint" hidden></pre>
-    <p class="hint" id="irs-empty"></p>
-    <ul id="irs-rows" class="list"></ul>
-    <h3>Load an IR file</h3>
+    <p class="hint">Quit HX Edit first: only one app can use the pedal at a time. Whatever a slot held is saved to the backups folder before it's replaced or cleared.</p>
     <form id="irs-load-form" class="stack">
-      <label>An IR file (.wav) <input name="file" type="file" accept=".wav,audio/wav,audio/x-wav" required></label>
+      <h3>Load an IR</h3>
+      <label>IR file (.wav) <input name="file" type="file" accept=".wav,audio/wav,audio/x-wav" required></label>
       <div class="row">
-        <label>IR slot <input name="slot" type="number" min="1" max="128" required></label>
+        <label>Slot <input name="slot" type="number" min="1" max="128" required></label>
         <label>Name <input name="name" maxlength="16" placeholder="from the file name"></label>
       </div>
-      <p class="hint">Any cab IR works: the app converts it the way HX Edit does (48 kHz, mono, up to 2048 samples).</p>
-      <button type="submit" class="ghost">Load into this slot</button>
+      <button type="submit" class="primary">Load onto the pedal</button>
     </form>
+    <p><button type="button" class="ghost" id="irs-load-nam">Load my NAM captures</button> <span class="hint">Puts each converted capture into its slot and skips the ones already there.</span></p>
+    <div class="row irs-list-head">
+      <h3>Slots</h3>
+      <button type="button" class="ghost" id="irs-read">Refresh</button>
+    </div>
+    <p class="hint" id="irs-empty"></p>
+    <ul id="irs-rows" class="list"></ul>
   </div>
   <form method="dialog"><button class="ghost">Close</button></form>
 </dialog>

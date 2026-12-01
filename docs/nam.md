@@ -201,9 +201,10 @@ The version page names the capture for each preset, so the mapping is the slot y
 
 Settings > NAM captures > **IRs on my pedal...** manages the pedal's 128 IR slots, the list HX Edit calls Impulses, without HX Edit. Quit HX Edit first: only one program can use the pedal at a time.
 
-- **Read the IR list** shows which slots hold an IR and which are empty. It only reads.
-- **Load an IR file** into a slot: any cab IR `.wav` works. The app converts it the way HX Edit does (first channel, 48 kHz, up to 2048 samples, with a short fade if it had to be cut). A converted NAM capture goes through byte for byte, because it holds the model, not audio.
+- The page reads the slot list when it opens (**Refresh** reads it again). Reading changes nothing on the pedal.
+- **Load an IR**: pick a `.wav` and a slot (the first empty slot is filled in for you). Any cab IR works. The app converts it the way HX Edit does (first channel, 48 kHz, up to 2048 samples, with a short fade if it had to be cut). A converted NAM capture goes through byte for byte, because it holds the model, not audio.
 - **Rename** and **Clear** a slot. A preset that uses a cleared slot plays silence there until it's filled again.
+- Progress and errors show in a box at the top of the page that stays in view while you scroll. If something fails, **Send diagnostics** is right there in the box.
 
 Before a slot is loaded over or cleared, what it held is saved to the backups folder as a `.wav` (`ir-slot-<slot>-<name>-<time>.wav`), so it can be loaded back.
 

@@ -690,6 +690,7 @@ body.stage-locked .stage button:not(.st-lock) { opacity: .45; }
   dialog.page > form[method="dialog"] { display: none; }
   .page-back { display: block; position: sticky; top: 0; z-index: 2; width: calc(100% + 2rem); margin: 0 -1rem .25rem; text-align: left;
     background: var(--panel); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; min-height: 52px; padding: 0 1rem; color: var(--accent); font-weight: 600; }
+  dialog.page .irs-status { top: 60px; }
   dialog.page .page-save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -12px 16px var(--panel); }
   .n1-switches { display: grid; grid-template-columns: 1fr; gap: 0; }
   .n1-switches label.toggle { justify-content: space-between; flex-direction: row-reverse; min-height: 48px; margin: 0; border-bottom: 1px solid var(--line); }
@@ -756,4 +757,11 @@ body.stage-locked .stage button:not(.st-lock) { opacity: .45; }
 
 #irs-rows .ir-slot { min-width: 2.2rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 #irs-rows input { min-width: 0; }
-#irs-log { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Progress and errors stay in view at the top of the IR page while it scrolls. */
+.irs-status { position: sticky; top: 0; z-index: 3; background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 8px; padding: .6rem .8rem; margin-bottom: .8rem; }
+.irs-status.error { border-color: var(--danger); }
+#irs-log { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; font: inherit; font-size: .9rem; }
+.irs-status.error #irs-log { color: var(--danger); }
+#irs-diag { margin-top: .5rem; }
+.irs-list-head { align-items: center; justify-content: space-between; }
