@@ -490,10 +490,16 @@
 <dialog id="mcp-dialog" class="page">
   <button type="button" class="page-back" data-close-dialog>&lsaquo; Back</button>
   <h2>AI assistants</h2>
-  <p class="hint">Let an AI assistant use the app for you: "What's in my Friday set?", "Show me the chain for Thunderstruck", "Is the pedal plugged in?" For now assistants can only look: they can't change your library or the pedal.</p>
+  <p class="hint">Let an AI assistant use the app for you: "Make me a chain for Thunderstruck", "Put together a set for Friday", "Even out the levels in my Friday set". Every change is saved as a new version, and assistants can't delete anything.</p>
   <div id="mcp-owner">
+    <h3 class="set-title">Sending to the pedal</h3>
+    <label class="toggle"><input type="checkbox" id="mcp-pedal"> Let assistants send to the pedal</label>
+    <p class="hint">Off, assistants can read what's on the pedal but can't change it. On, each send first tells you which slots it will overwrite and waits for your yes. The old presets are backed up, and the assistant can put a slot back.</p>
     <h3 class="set-title">On this computer</h3>
     <p class="hint" id="mcp-local"></p>
+    <p><a class="button primary" id="mcp-extension" href="/api/mcp/extension.mcpb" download="signal-chain-generator.mcpb">Add to Claude Desktop</a></p>
+    <p class="hint">Open the downloaded file and Claude Desktop installs it. For other assistants, copy one of these:</p>
+    <div class="mcp-setup" id="mcp-setup"></div>
     <h3 class="set-title">From your phone, the web or ChatGPT</h3>
     <p class="hint">Claude on your phone or the web, ChatGPT and Gemini connect from their companies' servers, so the app needs a public https:// address. Point <strong>Tailscale Funnel</strong> or a <strong>Cloudflare Tunnel</strong> at the port below and type the address it gives you. Only the assistant connection is reachable there, and only with a code from this screen. <a href="https://github.com/kippjohnsonai-a11y/signal-chain-generator/blob/main/docs/mcp.md" target="_blank" rel="noopener">How to set it up</a></p>
     <label for="mcp-url">Public address</label>
@@ -509,6 +515,8 @@
   </div>
   <h3 class="set-title">Connected</h3>
   <ul class="lan-devices" id="mcp-assistants"></ul>
+  <h3 class="set-title">What assistants changed</h3>
+  <ul class="mcp-activity" id="mcp-activity"></ul>
   <form method="dialog"><button class="ghost">Close</button></form>
 </dialog>
 

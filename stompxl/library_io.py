@@ -33,7 +33,8 @@ SECRET_SETTINGS = frozenset({
     "anthropic_api_key", "openai_api_key", "gemini_api_key", "diagnostics_token", "tone3000_key", "tone3000_tokens",
 })
 #: About the computer that made the export (paths, first-run setup): not for another one.
-LOCAL_SETTINGS = frozenset({"nam_folder", "setup_done", "lan_enabled", "lan_port", "mcp_remote"})
+LOCAL_SETTINGS = frozenset({"nam_folder", "setup_done", "lan_enabled", "lan_port", "mcp_remote",
+                            "mcp_pedal_writes"})
 
 #: The tables a file must have to count as a library.
 _REQUIRED_TABLES = {"songs", "versions", "guitars"}

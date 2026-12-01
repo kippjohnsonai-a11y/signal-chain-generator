@@ -9,8 +9,10 @@ only one program can hold the USB interface.
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -390,6 +392,10 @@ def push(preset: dict[str, Any], slot: int, *, bank: int = 0,
             )
         archive = config.backups_dir() / f"slot-{slot:03d}-{time.strftime('%Y%m%d-%H%M%S')}.msgpack"
         archive.write_bytes(donor)
+        # The slot's name, as last listed, so a restore can put it back as it was.
+        with contextlib.suppress(OSError):
+            archive.with_suffix(".json").write_text(json.dumps(
+                {"name": (known_slots() or {}).get(slot, "")}), encoding="utf-8")
 
         name = preset.get("data", {}).get("meta", {}).get("name") or "StompXL"
         try:
@@ -436,6 +442,54 @@ def push(preset: dict[str, Any], slot: int, *, bank: int = 0,
             "the app knows, so it couldn't be sent over USB; the downloaded .hlx has it."
         )
     return "\n".join(notes)
+
+
+_ARCHIVE = re.compile(r"slot-(\d{3})-(\d{8})-(\d{6})\.msgpack")
+
+
+def slot_backups(slot: int) -> list[dict[str, Any]]:
+    """What ``slot`` held before each send to it, newest first.
+
+    Every send archives the slot first (see :func:`push`); these are those
+    archives, by file name, with when they were made and the preset's name.
+    """
+    found = []
+    for path in config.backups_dir().glob(f"slot-{slot:03d}-*.msgpack"):
+        match = _ARCHIVE.fullmatch(path.name)
+        if not match:
+            continue
+        day, clock = match.group(2), match.group(3)
+        name = ""
+        with contextlib.suppress(OSError, ValueError):
+            name = json.loads(path.with_suffix(".json").read_text(encoding="utf-8")).get("name", "")
+        found.append({"backup": path.name, "name": name or "",
+                      "saved": f"{day[:4]}-{day[4:6]}-{day[6:]} {clock[:2]}:{clock[2:4]}"})
+    return sorted(found, key=lambda b: b["backup"], reverse=True)
+
+
+def archived_hlx(backup: str) -> dict[str, Any]:
+    """An archived slot (a name from :func:`slot_backups`) as an .hlx-shaped dict."""
+    from stompxl.helixgen.device.document import parse
+    from stompxl.helixgen.device.hxedit import find_symbol_table
+    from stompxl.helixgen.device.symbols import DeviceSymbols
+
+    from . import pedal_import
+
+    match = _ARCHIVE.fullmatch(backup)
+    path = config.backups_dir() / backup
+    if not match or not path.is_file():
+        raise PedalError(f"No backup called {backup!r}.")
+    name = ""
+    with contextlib.suppress(OSError, ValueError):
+        name = json.loads(path.with_suffix(".json").read_text(encoding="utf-8")).get("name", "")
+    try:
+        symbols = DeviceSymbols.load(find_symbol_table(None))
+    except Exception as exc:
+        raise PedalError(
+            f"HX Edit's symbol table was not found ({exc}). Install HX Edit, then retry."
+        ) from exc
+    return pedal_import.document_to_hlx(parse(path.read_bytes()), symbols, engine.catalog(),
+                                        name or f"Slot {slot_label(int(match.group(1)))}")
 
 
 def link_text(session: Any) -> str:

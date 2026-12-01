@@ -2,7 +2,9 @@
 
 The app speaks the [Model Context Protocol](https://modelcontextprotocol.io), so an AI assistant can use it for you: "Make me a chain for Thunderstruck", "Put together a set for Friday from my starred songs", "Turn the delay down in the solo", "Even out the levels in my Friday set". That works from assistants on the same computer (Claude Desktop, Claude Code, Cursor) and, once you give the app a public address, from Claude on your phone or the web, ChatGPT and Gemini.
 
-**The assistant can add to your library but never takes anything away.** Every change it makes to a chain is saved as a new version, and the old one stays. It can make set lists and reorder them, but it can't delete songs, versions or sets. It never touches the pedal: you send to the pedal from the app, as now. Sending to the pedal from an assistant comes in a later version, and it will stay off until you turn it on.
+**The assistant can add to your library but never takes anything away.** Every change it makes to a chain is saved as a new version, and the old one stays. It can make set lists and reorder them, but it can't delete songs, versions or sets.
+
+**Sending to the pedal is off until you turn it on** (More → AI assistants → **Let assistants send to the pedal**). With it off, an assistant can still read the names of the presets on the pedal and copy one into your library. With it on, every send happens in two steps: the assistant first tells you which slots it will overwrite and what's in them now, and sends only after you say yes (it has to quote a code from that first step, which works once, for 5 minutes). Every slot is backed up before it's overwritten, and `restore_slot` puts it back.
 
 ## What the assistant can do
 
@@ -39,6 +41,18 @@ The app speaks the [Model Context Protocol](https://modelcontextprotocol.io), so
 | `star_song` | Stars or unstars a song |
 | `apply_set_levels` | Evens out a set: a new version of each song that needs it, with only the Output level changed |
 
+**The pedal**
+
+| Tool | What it does |
+| --- | --- |
+| `list_pedal_slots` | The preset name in every slot, read from the pedal now, and which song was last sent to each |
+| `import_from_pedal` | Copies the preset in one slot into your library as a new song |
+| `send_to_pedal` | Sends one version to a slot. Needs the switch on, and your yes |
+| `send_set_to_pedal` | Sends a whole set list, one song per slot in play order. Needs the switch on, and your yes |
+| `restore_slot` | Lists a slot's backups, and puts one back. Needs the switch on, and your yes |
+
+**What assistants changed** at the bottom of More → AI assistants lists every change an assistant made, which assistant made it and when.
+
 There's also a ready-made prompt, **Build a set list for a gig**, in assistants that show MCP prompts.
 
 A chain the app's AI makes costs the same as making it in the app, on your own AI key. A guest's assistant counts against that guest's daily allowance. The assistant you're chatting with can also write chains itself with `new_blank_song` and `edit_version`, without the app's key.
@@ -53,7 +67,9 @@ The app has to be running. The assistant connects to it at `http://127.0.0.1:876
 claude mcp add --transport http signal-chain-generator http://127.0.0.1:8765/mcp
 ```
 
-**Claude Desktop** starts MCP servers as a command, so the app has a small bridge for it: `signal-chain-generator mcp`. In Claude Desktop, open **Settings → Developer → Edit Config** and add:
+**Claude Desktop**: in the app, open **More → AI assistants** and click **Add to Claude Desktop**. Open the file it downloads (`signal-chain-generator.mcpb`), and Claude Desktop shows an install screen. Click **Install**. The app's port is already filled in; you can change it later in Claude Desktop under **Settings → Extensions**. The extension is a small script that passes Claude's messages to the running app, using the copy of Node that comes with Claude Desktop, so there's nothing else to install.
+
+If you'd rather set it up by hand, the app has the same bridge built in: `signal-chain-generator mcp`. In Claude Desktop, open **Settings → Developer → Edit Config** and add:
 
 ```json
 {
@@ -68,6 +84,8 @@ claude mcp add --transport http signal-chain-generator http://127.0.0.1:8765/mcp
 ```
 
 That uses the copy of uv inside the Mac app. If you installed with uv yourself, use `"command": "uvx"` (or its full path, from `which uvx`) and `"args": ["signal-chain-generator", "mcp"]`. Add `"--port", "8766"` at the end of the args if the app runs on another port. Restart Claude Desktop afterwards.
+
+**Codex CLI**: `codex mcp add signal-chain-generator --url http://127.0.0.1:8765/mcp`. **Gemini CLI**: `gemini mcp add --transport http signal-chain-generator http://127.0.0.1:8765/mcp`. More → AI assistants shows these with the right port, ready to copy.
 
 ## From your phone, the web, ChatGPT or Gemini
 

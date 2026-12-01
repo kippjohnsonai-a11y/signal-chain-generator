@@ -1952,12 +1952,21 @@ $("#lan-devices").addEventListener("click", async (e) => {
 function renderMcp(s) {
   const r = s.remote;
   $("#mcp-owner").hidden = !s.owner;
-  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
-  const local = `http://127.0.0.1:${loopback && location.port ? location.port : "8765"}/mcp`;
-  $("#mcp-local").innerHTML = `Claude Desktop, Claude Code, Cursor and other assistants on the computer that runs the app connect to <strong>${esc(local)}</strong>${loopback ? "" : " (8765 unless the app runs on another port)"}. Claude Desktop needs a small bridge: see the setup guide below.`;
+  const local = s.local_url;
+  $("#mcp-local").innerHTML = `Claude Desktop, Claude Code, Cursor and other assistants on the computer that runs the app connect to <strong>${esc(local)}</strong>.`;
+  const setups = [
+    ["Claude Code", `claude mcp add --transport http signal-chain-generator ${local}`],
+    ["Codex CLI", `codex mcp add signal-chain-generator --url ${local}`],
+    ["Gemini CLI", `gemini mcp add --transport http signal-chain-generator ${local}`],
+    ["Cursor and others (JSON)", JSON.stringify({ mcpServers: { "signal-chain-generator": { url: local } } }, null, 2)],
+  ];
+  $("#mcp-setup").innerHTML = setups.map(([name, text], i) =>
+    `<div class="mcp-snippet"><span class="hint">${esc(name)}</span><pre>${esc(text)}</pre><button type="button" class="ghost" data-mcp-copy="${i}">Copy</button></div>`).join("");
+  $("#mcp-setup").dataset.snippets = JSON.stringify(setups.map(([, text]) => text));
   if (s.owner) {
     if (document.activeElement !== $("#mcp-url")) $("#mcp-url").value = r.url || "";
     $("#mcp-enabled").checked = r.enabled;
+    $("#mcp-pedal").checked = s.pedal_writes;
   }
   $("#mcp-status").textContent = !r.enabled
     ? (s.owner ? "Off. Only assistants on this computer can connect." : "The app's owner hasn't turned this on yet.")
@@ -1970,6 +1979,10 @@ function renderMcp(s) {
     ? s.assistants.map((a) => `<li><span>${esc(a.name)}${s.owner && a.person ? ` <span class="hint">for ${esc(a.person)}</span>` : ""} <span class="hint">connected ${when(a.connected_at)}, last used ${when(a.last_used)}</span></span>`
       + `<button type="button" class="ghost" data-mcp-remove="${esc(a.id)}">Remove</button></li>`).join("")
     : `<li class="hint">No assistants connected from outside this computer.</li>`;
+  const at = (t) => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  $("#mcp-activity").innerHTML = (s.activity || []).length
+    ? s.activity.map((a) => `<li><span>${esc(a.detail || a.action)}</span> <span class="hint">${esc(a.assistant)}, ${at(a.at)}</span></li>`).join("")
+    : `<li class="hint">Nothing yet.</li>`;
 }
 
 async function openMcp() {
@@ -1991,6 +2004,16 @@ async function saveMcpRemote() {
 
 $("#more-mcp").addEventListener("click", () => openMcp());
 $("#mcp-enabled").addEventListener("change", saveMcpRemote);
+$("#mcp-pedal").addEventListener("change", async () => {
+  try { renderMcp(await api("/api/mcp/pedal", { method: "PUT", body: { enabled: $("#mcp-pedal").checked } })); }
+  catch (err) { toast(err.message, true); try { renderMcp(await api("/api/mcp")); } catch (_) { /* the toast says enough */ } }
+});
+$("#mcp-setup").addEventListener("click", async (e) => {
+  const i = e.target.closest("[data-mcp-copy]")?.dataset.mcpCopy;
+  if (i === undefined) return;
+  try { await navigator.clipboard.writeText(JSON.parse($("#mcp-setup").dataset.snippets)[i]); toast("Copied"); }
+  catch (err) { toast("Couldn't copy: select the text and copy it.", true); }
+});
 $("#mcp-url").addEventListener("change", () => { if ($("#mcp-enabled").checked) saveMcpRemote(); });
 $("#mcp-copy").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#mcp-connector-url").textContent); toast("Copied"); } catch (err) { toast("Couldn't copy: select the address and copy it.", true); }
