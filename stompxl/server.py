@@ -51,6 +51,8 @@ from . import (
     levels,
     library_io,
     live,
+    mcp_activity,
+    mcp_bundle,
     mcp_remote,
     mcp_server,
     namlib,
@@ -411,6 +413,10 @@ class McpRemoteIn(BaseModel):
     url: str = ""
 
 
+class McpPedalIn(BaseModel):
+    enabled: bool
+
+
 class WriteTestIn(BaseModel):
     slot: int | None = None
 
@@ -717,8 +723,26 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
                        "connector_url": mcp_remote.connector_url(),
                        "listening": mcp_remote.listening(), "port": mcp_remote.port()},
             "assistants": mcp_remote.assistants(None if owner else users.current()),
+            "pedal_writes": bool(config.get_setting(mcp_server.PEDAL_WRITES)),
+            "activity": mcp_activity.recent(),
+            "local_url": mcp_server.local_url(),
         }
         return out
+
+    @app.put("/api/mcp/pedal")
+    def mcp_pedal_switch(body: McpPedalIn) -> dict[str, Any]:
+        """Whether AI assistants may send to the pedal (each send still asks to confirm)."""
+        if users.is_guest():
+            raise HTTPException(403, "Only the app's owner can change this.")
+        config.write_settings({mcp_server.PEDAL_WRITES: body.enabled or None})
+        return _mcp_status()
+
+    @app.get("/api/mcp/extension.mcpb")
+    def mcp_extension() -> Response:
+        """The Claude Desktop extension: one file to open, and Claude Desktop installs it."""
+        return Response(mcp_bundle.build(mcp_server.hub_port()),
+                        media_type="application/zip", headers={
+                            "Content-Disposition": 'attachment; filename="signal-chain-generator.mcpb"'})
 
     @app.get("/api/mcp")
     def mcp_status() -> dict[str, Any]:
@@ -2030,7 +2054,43 @@ def create_app(library: Library | None = None, caller_factory: Any = None) -> Fa
         _need_set(set_id)
         return rename_folder(set_id, FolderIn(name=name))
 
+    def _pedal_call(call: Any) -> Any:
+        try:
+            return call()
+        except pedal.PedalError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    def _ai_restore(slot: int, backup: str) -> dict[str, Any]:
+        """Put a slot back the way an earlier send found it. The restore is itself a
+        send, so what the slot holds now is archived first and can be put back too."""
+        if not 0 <= slot < xl.SLOT_COUNT:
+            raise HTTPException(400, "Slot out of range")
+        if not any(b["backup"] == backup for b in pedal.slot_backups(slot)):
+            raise HTTPException(400, f"{backup} isn't a backup of slot {pedal.slot_label(slot)}")
+
+        def work(report: Any) -> dict[str, Any]:
+            report(f"Putting slot {pedal.slot_label(slot)} back as it was...")
+            hlx = pedal.archived_hlx(backup)
+            try:
+                chain, _ = importer.hlx_to_chain(
+                    hlx, captures=xl.parse_captures(config.get_setting("nam_captures")))
+            except importer.ImportError_ as exc:
+                raise RuntimeError(str(exc)) from exc
+            preset, _ = engine.build_preset(chain)
+            summary = pedal.push(preset, slot, device_settings=chain.get("device_settings"))
+            report(summary)
+            return {"slot": pedal.slot_label(slot), "restored": backup, "summary": summary}
+
+        return {"job_id": jobs.start(work)}
+
     actions.update(
+        pedal_writes=lambda: bool(config.get_setting(mcp_server.PEDAL_WRITES)),
+        pedal_slots=lambda: _pedal_call(pedal.list_slots),
+        import_pedal=lambda **kw: import_pedal(ImportPedalIn(**kw)),
+        push=lambda version_id, slot: push(version_id, PushIn(slot=slot)),
+        push_set=lambda set_id, start_slot: push_set(set_id, SetPushIn(start_slot=start_slot)),
+        backups=lambda slot: pedal.slot_backups(slot),
+        restore=_ai_restore,
         job=job,
         models=models,
         generate=_ai_generate,

@@ -70,6 +70,7 @@ def main() -> None:
     from . import launch, updates
 
     url = f"http://{args.host}:{args.port}/"
+    os.environ["SCG_HUB_PORT"] = str(args.port)  # where AI assistants on this computer connect
     if args.uv:
         os.environ[updates.UV_ENV] = args.uv
         os.environ["SCG_PORT"] = str(args.port)

@@ -776,3 +776,10 @@ body.stage-locked .stage button:not(.st-lock) { opacity: .45; }
 .levels-meter .bar { height: 12px; background: var(--panel); border-radius: 6px; overflow: hidden; margin: .5rem 0; }
 .levels-meter .bar i { display: block; height: 100%; width: 0; background: var(--on); transition: width .08s linear; }
 .levels-meter .big { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+
+.mcp-setup { display: grid; gap: 8px; margin-bottom: 12px; }
+.mcp-snippet { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.mcp-snippet .hint { grid-column: 1 / -1; margin: 0; }
+.mcp-snippet pre { margin: 0; padding: 6px 8px; overflow-x: auto; font-size: 12px; white-space: pre; background: var(--panel-2, rgba(127,127,127,.12)); border-radius: 6px; min-width: 0; }
+.mcp-activity { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.mcp-activity li { display: flex; flex-wrap: wrap; gap: 4px 8px; }

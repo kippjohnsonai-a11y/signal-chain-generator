@@ -246,6 +246,13 @@ def assistants(person: str | None = None) -> list[dict[str, Any]]:
     return sorted(out, key=lambda a: a.get("connected_at") or 0, reverse=True)
 
 
+def client_name(client_id: str) -> str:
+    """The name an assistant registered with ("Claude", "ChatGPT"), or ""."""
+    with _lock:
+        client = _load()["clients"].get(client_id) or {}
+    return client.get("client_name") or ""
+
+
 def disconnect(grant: str, person: str | None = None) -> bool:
     """End an assistant's access. ``person`` limits it to that person's own."""
     with _lock:

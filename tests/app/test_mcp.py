@@ -52,10 +52,12 @@ def _song_in_a_set(client):
 
 
 READ_TOOLS = ["estimate_set_levels", "get_job", "get_library", "get_song", "list_models",
-              "list_sets", "pedal_status"]
+              "list_pedal_slots", "list_sets", "pedal_status"]
 WRITE_TOOLS = ["apply_set_levels", "create_set", "edit_version", "explain_block",
-               "generate_chain", "new_blank_song", "refine_version", "rename_set",
-               "set_open_version", "set_set_songs", "star_song"]
+               "generate_chain", "import_from_pedal", "new_blank_song", "refine_version",
+               "rename_set", "set_open_version", "set_set_songs", "star_song"]
+#: The only tools that overwrite something: a pedal slot, after a confirm code.
+PEDAL_WRITES = ["restore_slot", "send_set_to_pedal", "send_to_pedal"]
 
 
 def test_initialize_and_lists_tools(local):
@@ -63,11 +65,12 @@ def test_initialize_and_lists_tools(local):
                                       "clientInfo": {"name": "test", "version": "1"}})
     assert init.status_code == 200
     assert "Nothing here deletes anything" in init.json()["result"]["instructions"]
+    assert "confirm code" in init.json()["result"]["instructions"]
     tools = {t["name"]: t for t in _rpc(local, "tools/list").json()["result"]["tools"]}
-    assert sorted(tools) == sorted(READ_TOOLS + WRITE_TOOLS)
+    assert sorted(tools) == sorted(READ_TOOLS + WRITE_TOOLS + PEDAL_WRITES)
     assert all(tools[n]["annotations"]["readOnlyHint"] for n in READ_TOOLS)
-    # Nothing an assistant can do deletes or touches the outside world.
-    assert not any(t["annotations"]["destructiveHint"] for t in tools.values())
+    # Only the pedal sends overwrite anything, and nothing touches the outside world.
+    assert sorted(n for n, t in tools.items() if t["annotations"]["destructiveHint"]) == PEDAL_WRITES
     assert not any(t["annotations"]["openWorldHint"] for t in tools.values())
     prompts = _rpc(local, "prompts/list").json()["result"]["prompts"]
     assert [p["name"] for p in prompts] == ["gig_set"]
@@ -145,7 +148,7 @@ def test_bridge_relays_lines_and_explains_a_stopped_hub(local):
                           "http://127.0.0.1:8765/mcp")
     answers = [json.loads(line) for line in out.getvalue().splitlines()]
     assert [a["id"] for a in answers] == [7, 8]
-    assert len(answers[1]["result"]["tools"]) == len(READ_TOOLS + WRITE_TOOLS)
+    assert len(answers[1]["result"]["tools"]) == len(READ_TOOLS + WRITE_TOOLS + PEDAL_WRITES)
 
     def down(body, headers):
         raise ConnectionError("connection refused")
